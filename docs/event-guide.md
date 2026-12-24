@@ -26,6 +26,7 @@ On the scoring PC, also:
 - Set a second backup folder (Backup → Automatic backups) and check that a file appears in it.
 - Open the app once on the network you will use. Windows asks whether to allow it: **allow private and public networks**, or phones cannot connect.
 - Keep the PC plugged in and TrophyBase open.
+- Take any update it offers now. During the weekend, choose Later: updating restarts the app.
 
 ## During the weekend
 
