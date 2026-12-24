@@ -22,7 +22,7 @@ let fake: HttpServer;
 
 const GOOD = "a-long-password";
 const FAKE = "http://127.0.0.1:8790";
-const RELEASE = "https://github.com/Euroserus/TrophyBase/releases/download/v9";
+const RELEASE = "https://github.com/Euroserus/TrophyBase/releases/download/v9.1.0";
 
 /** What the pretend Google says about the next person, and what it was asked. */
 const google = { claims: {} as Record<string, unknown>, status: 200, asked: new URLSearchParams(), challenge: "" };
@@ -36,9 +36,8 @@ before(async () => {
     if (request.url === "/latest") {
       gitHubAsked++;
       if (!request.headers["user-agent"]) response.statusCode = 403;
-      const assets = ["TrophyBase_9_x64-setup.exe.sig", "TrophyBase_9_x64-setup.exe", "TrophyBase_9_aarch64.app.tar.gz"].map((name) => ({ name, browser_download_url: `${RELEASE}/${name}` }));
-      assets.push({ name: "TrophyBase_9.dmg", browser_download_url: "https://evil.example/TrophyBase_9.dmg" });
-      return response.end(JSON.stringify({ assets }));
+      const url = "https://evil.example/setup.exe";
+      return response.end(JSON.stringify({ version: "9.1.0", platforms: { "windows-x86_64": { url } } }));
     }
     google.asked = new URLSearchParams(body);
     const s256 = createHash("sha256").update(google.asked.get("code_verifier") ?? "").digest("base64url");
@@ -1075,4 +1074,16 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
     assert.match(r.body.message, /Cannot reach/);
     await onHub.sync();
   });
+});
+
+test("the download links lead to the newest installer, and only to our own releases", async () => {
+  const get = (computer: string) => fetch(`${cloud.base}/api/download/${computer}`, { redirect: "manual" });
+  const windows = await get("windows");
+  assert.equal(windows.status, 302);
+  assert.equal(windows.headers.get("location"), `${RELEASE}/TrophyBase_9.1.0_x64-setup.exe`);
+  // This release has no Mac app, so the page with all releases is the best answer.
+  assert.equal((await get("mac")).headers.get("location"), "https://github.com/Euroserus/TrophyBase/releases/latest");
+  await get("windows");
+  assert.equal(gitHubAsked, 1);
+  assert.equal((await get("toaster")).status, 404);
 });

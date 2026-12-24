@@ -5,7 +5,8 @@ import type { Env } from "./index.ts";
 
 const MAX_TEMPLATE = 1024 * 1024;
 const RELEASES = "https://github.com/Euroserus/TrophyBase/releases";
-const LATEST = "https://api.github.com/repos/Euroserus/TrophyBase/releases/latest";
+/** What installed apps read to update themselves. Unlike GitHub's API it has no hourly limit. */
+const LATEST = `${RELEASES}/latest/download/latest.json`;
 export type Computer = "windows" | "mac";
 type Installers = { until: number } & Partial<Record<Computer, string>>;
 
@@ -86,10 +87,7 @@ export class Registry extends DurableObject<Env> {
     });
   }
 
-  /**
-   * Where to download the app. GitHub only answers a few questions an hour from one address, and
-   * Workers share theirs with strangers, so ask seldom and keep the last good answer.
-   */
+  /** Where to download the app. Keeps the last good answer for when GitHub cannot be reached. */
   async installer(computer: Computer): Promise<string> {
     const kept = this.ctx.storage.kv.get<Installers>("installers");
     if (!kept || Date.now() > kept.until) await (this.asking ??= this.askGitHub(kept).finally(() => (this.asking = null)));
@@ -99,14 +97,19 @@ export class Registry extends DurableObject<Env> {
   private async askGitHub(kept?: Installers): Promise<void> {
     try {
       const r = await fetch(this.env.GITHUB_LATEST_URL || LATEST, {
-        headers: { "user-agent": "TrophyBase", accept: "application/vnd.github+json" },
+        headers: { "user-agent": "TrophyBase" },
         signal: AbortSignal.timeout(5000),
       });
       if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
-      const { assets } = (await r.json()) as { assets: { name: string; browser_download_url: string }[] };
-      const find = (end: string) =>
-        assets.find((a) => a.name.endsWith(end) && a.browser_download_url.startsWith(`${RELEASES}/download/`))?.browser_download_url;
-      this.ctx.storage.kv.put("installers", { until: Date.now() + 10 * 60_000, windows: find("_x64-setup.exe"), mac: find(".dmg") } satisfies Installers);
+      const { version, platforms } = (await r.json()) as { version: string; platforms: Record<string, unknown> };
+      // Only the number is taken from the file, so it can never send anybody to another site.
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("no version");
+      const file = (platform: string, name: string) => (platforms?.[platform] ? `${RELEASES}/download/v${version}/TrophyBase_${version}_${name}` : undefined);
+      this.ctx.storage.kv.put("installers", {
+        until: Date.now() + 10 * 60_000,
+        windows: file("windows-x86_64", "x64-setup.exe"),
+        mac: file("darwin-aarch64", "universal.dmg"),
+      } satisfies Installers);
     } catch (e) {
       console.warn("Could not ask for the newest release:", e);
       this.ctx.storage.kv.put("installers", { ...kept, until: Date.now() + 60_000 } satisfies Installers);
