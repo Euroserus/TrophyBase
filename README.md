@@ -6,7 +6,7 @@ Scoring for Scout competitions, built to replace the old Access database. Marks 
 
 It runs in two places, and either one is enough on its own:
 
-- **The website**, on Cloudflare. Everything works here, including setting up a whole competition. Phones can install it and score with no signal.
+- **The website**, [trophybase.org](https://trophybase.org), on Cloudflare. Everything works here, including setting up a whole competition. Phones can install it and score with no signal.
 - **The desktop app** for Windows and Mac. It runs a competition with no internet at all, serves phones on the venue Wi-Fi, writes backup files, and stays in step with the website when it can.
 
 Planning a weekend? Read the [event guide](docs/event-guide.md). Changing the code? Read [how it works](docs/architecture.md).
@@ -29,7 +29,7 @@ npm run cloud:dev        the website, on this PC only
 npm run release 0.2.0
 ```
 
-This sets the version and pushes a tag. GitHub then builds the Windows and Mac apps and publishes them under [Releases](https://github.com/Euroserus/TrophyBase/releases/latest). Installed copies check there when they start and offer the update; nothing installs without a yes. The website is separate: run `npm run cloud:deploy` for that.
+This sets the version and pushes a tag. GitHub then builds the Windows and Mac apps and publishes them (without the Mac app if GitHub has no Mac free) under [Releases](https://github.com/Euroserus/TrophyBase/releases/latest). Installed copies check there when they start and offer the update; nothing installs without a yes. The website is separate: run `npm run cloud:deploy` for that.
 
 Updates are signed. The private key is in the repository secrets and in `~/.tauri/trophybase.key` on the PC that made it. **Keep a copy somewhere safe**: without it, installed copies refuse every future update and have to be reinstalled by hand.
 
@@ -39,7 +39,7 @@ Updates are signed. The private key is in the repository secrets and in `~/.taur
 npm run cloud:deploy
 ```
 
-The first time, a browser opens to sign in to Cloudflare. This sign-in is kept apart from any other on the PC. At the end it prints the address and an **organiser key**, which is needed to create competitions there so that strangers cannot. Judges never need it. Run the same command again to update the site; `npm run cloud:login` switches to another account.
+The first time, a browser opens to sign in to Cloudflare. This sign-in is kept apart from any other on the PC. At the end it prints an **organiser key**, which is needed to create competitions there so that strangers cannot. Judges never need it. Run the same command again to update the site; `npm run cloud:login` switches to another account.
 
 The free plan allows 100 000 database writes a day and each mark uses about five, so it covers roughly 20 000 marks a day. A Gordon Shield with 40 teams adds up to about 9 000 marks. If the limit is reached, the website stops until midnight UTC. Phones and the desktop app keep working and catch up afterwards, but for a big weekend the paid plan (from 5 USD a month) removes the worry.
 

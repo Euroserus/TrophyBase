@@ -1,5 +1,6 @@
 /** Starts real servers with empty, throw-away storage. */
 import { spawn, spawnSync } from "node:child_process";
+import { connect, createServer } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -62,3 +63,33 @@ export const remove = (dir) => {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch {}
 };
+
+/**
+ * A network connection that can be cut. Browsers can pretend to be offline, but requests slip
+ * through while a page with a service worker reloads, and sockets stay open.
+ */
+export async function cable(port, target) {
+  const { hostname, port: to } = new URL(target);
+  const open = new Set();
+  let up = true;
+  const server = createServer((a) => {
+    if (!up) return a.destroy();
+    const b = connect(Number(to), hostname);
+    for (const [x, y] of [[a, b], [b, a]]) {
+      open.add(x);
+      x.on("error", () => {});
+      x.on("close", () => (open.delete(x), y.destroy()));
+      x.pipe(y);
+    }
+  });
+  await new Promise((ok) => server.listen(port, "127.0.0.1", ok));
+  return {
+    base: `http://127.0.0.1:${port}`,
+    cut() {
+      up = false;
+      for (const s of open) s.destroy();
+    },
+    mend: () => void (up = true),
+    close: () => server.close(),
+  };
+}

@@ -16,7 +16,7 @@ import {
   type Team,
   type WithId,
 } from "@trophybase/core";
-import { Fragment, useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { describeScoring, formatTime, formatValue, num, ordinal, parseNumber, parseTime, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useDoc, usePreference } from "../lib/hooks.ts";
@@ -483,9 +483,16 @@ function MeasureInput({ name, unit, time, whole, cell, disabled, onMark }: { nam
 /** Saves when you leave the box or press Enter, so "1:2" is never stored on the way to "1:23". */
 function ValueInput({ label, value, time, whole, disabled, onChange, ...rest }: { label: string; value: number | null; time: boolean; whole?: boolean; disabled?: boolean; onChange: (v: number | null) => void } & Record<`data-${string}`, unknown>) {
   const show = (v: number | null) => (v === null ? "" : time ? formatTime(v) : String(v));
-  const [text, setText] = useState<string | null>(null);
+  const [text, setShown] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
+  // Enter saves and moves on, which also leaves the box: the second of the two must find nothing to do.
+  const typed = useRef<string | null>(null);
+  const setText = (t: string | null) => {
+    typed.current = t;
+    setShown(t);
+  };
   const commit = () => {
+    const text = typed.current;
     if (text === null) return;
     const v = text.trim() === "" ? null : time ? parseTime(text) : parseNumber(text);
     const wrong = text.trim() !== "" && (v === null || (!!whole && (!Number.isInteger(v) || v < 1)));

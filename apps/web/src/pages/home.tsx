@@ -147,7 +147,7 @@ function SessionRow({ session: s, onGone }: { session: SavedSession; onGone: () 
 /** Bringing a competition onto the scoring PC. */
 function LocalTools({ onDone }: { onDone: () => void }) {
   const [linking, setLinking] = useState(false);
-  const [form, setForm] = useState({ url: "https://", code: "", username: "", password: "" });
+  const [form, setForm] = useState({ url: "https://trophybase.org", code: "", username: "", password: "" });
   const task = useTask();
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value }) });
   return (
@@ -170,7 +170,7 @@ function LocalTools({ onDone }: { onDone: () => void }) {
           onConfirm={() => task.run(() => hub("link", form)).then((ok) => ok && onDone())}
         >
           <p className="soft">This PC keeps a full copy and stays in step whenever there is internet. You need to be an owner.</p>
-          <Input aria-label="Cloud address" placeholder="https://trophybase.example.workers.dev" {...field("url")} />
+          <Input aria-label="Cloud address" placeholder="https://trophybase.org" {...field("url")} />
           <Input aria-label="Competition code" placeholder="Competition code" autoCapitalize="characters" {...field("code")} />
           <Input aria-label="Username" placeholder="Your username" autoComplete="username" {...field("username")} />
           <Input aria-label="Password" placeholder="Your password" type="password" autoComplete="current-password" {...field("password")} />

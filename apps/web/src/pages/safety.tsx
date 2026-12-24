@@ -195,7 +195,7 @@ function ThisPc() {
   const [info, setInfo] = useState<HubInfo | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [cloudUrl, setCloudUrl] = usePreference("cloud-url", "");
+  const [cloudUrl, setCloudUrl] = usePreference("cloud-url", "https://trophybase.org");
   const [key, setKey] = useState("");
   const [picked, setPicked] = useState(0);
   const [unlinking, setUnlinking] = useState(false);
@@ -307,7 +307,7 @@ function ThisPc() {
         >
           <p className="soft">People can then sign in there with the same code, usernames and passwords.</p>
           <Field label="Cloud address">
-            <Input value={cloudUrl} placeholder="https://trophybase.example.workers.dev" onChange={(e) => setCloudUrl(e.target.value)} />
+            <Input value={cloudUrl} placeholder="https://trophybase.org" onChange={(e) => setCloudUrl(e.target.value)} />
           </Field>
           <Field label="Organiser key" hint="Leave empty if that server does not use one.">
             <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} />

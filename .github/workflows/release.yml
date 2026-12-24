@@ -53,8 +53,14 @@ jobs:
 
   publish:
     needs: build
+    # GitHub sometimes has no free Mac. That must not hold back the Windows app.
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' | tee files
+          grep -q 'setup.exe.sig$' files && grep -q '^latest.json$' files
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

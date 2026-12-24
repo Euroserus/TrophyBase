@@ -395,6 +395,8 @@ export class CompClient {
     socket.onopen = () => {
       this.socketRetry = 0;
       alive = setInterval(() => socket.send("ping"), 45_000);
+      // Whatever changed between the last fetch and now was never announced to us.
+      this.schedule(0);
     };
     socket.onmessage = (m) => {
       if (m.data === "poke") this.schedule(50 + Math.random() * 400);

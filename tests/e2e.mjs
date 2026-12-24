@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium, devices, webkit } from "playwright";
-import { remove, startCloud, startHub, tempDir } from "./servers.mjs";
+import { cable, remove, startCloud, startHub, tempDir } from "./servers.mjs";
 
 const SHOTS = "test-results";
 mkdirSync(SHOTS, { recursive: true });
@@ -15,6 +15,7 @@ const safari = process.argv[2] === "webkit";
 const errors = [];
 const cloud = await startCloud(8795, tempDir(), { CREATE_KEY: "beans" });
 const hub = await startHub(8794, tempDir());
+const signal = await cable(8792, cloud.base); // what Jen's phone is connected through
 const channel = process.platform === "win32" ? "msedge" : undefined;
 const desktop = await chromium.launch({ channel });
 const phones = safari ? await webkit.launch() : desktop;
@@ -100,7 +101,7 @@ try {
     await boss.getByRole("button", { name: /Jen Judge/ }).click();
     await boss.getByRole("button", { name: "New QR badge" }).click();
     const r = await (await made).json();
-    badge = `${cloud.base}/join/KT27#${r.id}.${r.badgeSecret}`;
+    badge = `${signal.base}/join/KT27#${r.id}.${r.badgeSecret}`;
     await boss.getByRole("heading", { name: "1 QR badge" }).waitFor();
     await shot(boss, "04-badge");
     await boss.getByRole("button", { name: "Close" }).click();
@@ -135,7 +136,7 @@ try {
 
   await step("the judge loses signal, keeps marking, and closes and reopens the app", async () => {
     if (!safari) await jen.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10_000 }).catch(() => {});
-    await jen.context.setOffline(true);
+    signal.cut();
     await press(jen.page, "Decking secure", "10");
     await press(jen.page, "Decking stable and rigid under foot", "7");
     await jen.page.getByText(/Offline, 2 kept here/).waitFor();
@@ -162,7 +163,7 @@ try {
     await shot(boss, "08-table");
   });
   await step("back in range, nothing is lost and the disagreement is flagged", async () => {
-    await jen.context.setOffline(false);
+    signal.mend();
     await jen.page.evaluate(() => dispatchEvent(new Event("online")));
     await sent(jen.page);
     await boss.getByRole("link", { name: /Progress/ }).click();
@@ -354,6 +355,7 @@ try {
 } finally {
   await desktop.close();
   if (safari) await phones.close();
+  signal.close();
   await cloud.stop();
   await hub.stop();
   remove(cloud.data);
