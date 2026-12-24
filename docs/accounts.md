@@ -3,7 +3,23 @@
 Two different kinds of sign-in exist, and they stay separate:
 
 - **Accounts** (this page) belong to organisers, on the website only. They decide who may put a competition on the server.
-- **Members** of one competition (owner, admin, scorer, judge, viewer) sign in with a code and password or a QR badge. They work offline and on the scoring PC, and never need an account.
+- **Members** of one competition (owner, admin, scorer, department head, judge, viewer) sign in with a code and password or a QR badge. They work offline and on the scoring PC, and never need an account.
+
+## Who may do what
+
+| Level | Who | May |
+| --- | --- | --- |
+| Website | Main global admin, named in `ADMIN_EMAILS` | Everything below, and choose the other global admins |
+| Website | Global admin (`admin`) | Decide who is a competition leader, and open every competition on the website with an owner's rights |
+| Website | Competition leader (`approved`) | Put competitions on the website |
+| Competition | Owner | Everything in it, including choosing owners and admins and linking a scoring PC |
+| Competition | Admin | See and change everything, except who the owners and admins are |
+| Competition | Scorer | Marks for any activity |
+| Competition | Department head (`head`) | In their own departments: any mark, verifying sheets, settling disagreements, and adding, changing and removing judges |
+| Competition | Judge | Marks for the sections or activities they were given |
+| Competition | Viewer | Look |
+
+A department is a section of the competition. Department heads and judges are given sections or single activities in the same way (`activities`), and see only the marks that go with them unless the organisers allow more. A judge who also marks for another department stays assigned there: a head can change only their own part, and not the name, password, badge or access of that judge, because those would open the other department too.
 
 Anyone can use the desktop app on its own without an account. Creating a competition on the website, or copying one from a PC to the website, needs an account that an administrator has **approved**.
 
@@ -16,6 +32,8 @@ Anyone can use the desktop app on its own without an account. Creating a competi
 - **Google meets an existing account with the same address.** If that account was not verified, whoever made it never proved the address is theirs. The Google sign-in takes it over: password removed, all its sessions and linked PCs ended, `verified` set. If it was verified, Google is simply added.
 - The first administrator enters the **setup key** (`SETUP_KEY`) on the account page once signed in. That approves the account and makes it admin. It keeps working later, as the way back in if every admin is lost, and wrong tries are slowed down.
 - An admin cannot block, demote or delete themselves, so one always remains.
+- **Main global admins** are the addresses in the secret `ADMIN_EMAILS`, which `npm run cloud:deploy` reads from `local/cloudflare/admins.txt`. Such an account is an approved admin as soon as it proves the address, or enters the setup key. Nobody can block, demote or delete it, or make a password link for it. Only these accounts can make, change or remove other admins. When nobody is named, every admin can.
+- **An admin opens a competition** from the Administration page. They become a member of it with the role of owner and the mark `site`, without a password, so that everybody there can see who they are and what they changed. Owners cannot remove them, and they do not count as the owner every competition must have. Each time is in the log. When they are no admin any more, they are put out of every competition they opened. A copy on a scoring PC hears of that when it next reaches the website.
 - Sessions in competitions that were opened from the account page end with a new password, a takeover, a block or the end of the account. Sign-ins with a competition password are not touched. A competition that cannot be reached just then is tried again every ten minutes.
 - A password link from an administrator is worth no more than its maker: it stops working when they are blocked, demoted or deleted.
 - At most 60 people can sign up with a password and 300 PCs can ask for a code in an hour, all together (`SIGNUPS_PER_HOUR`, `PCS_PER_HOUR`). Room comes back every minute, and Google sign-in does not count. Accounts that nobody approved within 30 days are deleted.
@@ -57,6 +75,7 @@ Types are in `packages/core/src/account.ts`. Errors look like everywhere else: `
 | `POST /api/admin/accounts/:id/reset-link` | → `{ url, expiresAt }` |
 | `POST /api/admin/accounts/:id/delete` | → `{ ok }`. Their competitions stay, without an account. |
 | `GET /api/admin/comps` | → `AdminComp[]` |
+| `POST /api/admin/comps/:id/open` | → `Session` with an owner's rights |
 | `POST /api/admin/comps/:id/delete` | `{ code }`, which must match → `{ ok }`. Permanent. |
 | `GET /api/admin/log` | → `AdminLogEntry[]`, newest first |
 

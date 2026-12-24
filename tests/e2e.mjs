@@ -79,10 +79,11 @@ const press = (page, criterion, mark) => page.getByRole("group", { name: criteri
 try {
   const office = await desktop.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
   const boss = watch(await office.newPage(), "organiser");
+  let admin;
 
   console.log("Raft competition in the cloud");
   await step("the first administrator approves an organiser, who meanwhile chose a template", async () => {
-    const admin = watch(await (await desktop.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), "administrator");
+    admin = watch(await (await desktop.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), "administrator");
     await signUp(admin, { name: "Ada Admin", email: "ada@example.org" });
     await admin.getByText("I have a setup key").click();
     await admin.getByLabel("Setup key").fill("beans");
@@ -128,7 +129,6 @@ try {
     assert.ok(errors.length && errors.every((e) => /policy/i.test(e)), JSON.stringify(errors));
     errors.length = 0;
     await rita.context.close();
-    await admin.context().close();
     await boss.reload();
     await boss.getByRole("button", { name: "Create competition" }).waitFor();
   });
@@ -289,6 +289,56 @@ try {
     const csv = readFileSync(await (await file).path(), "utf8");
     assert.match(csv, /1st Durbanville/);
     assert.equal(csv.trim().split("\n").length, 2 + 8);
+  });
+  await step("a global admin opens the competition and puts somebody in charge of a department", async () => {
+    await admin.goto(`${cloud.base}/admin`);
+    await shot(admin, "20-accounts");
+    await admin.getByRole("button", { name: "Manage Olive Owner" }).click();
+    await admin.getByRole("button", { name: "Remove as leader" }).waitFor();
+    await shot(admin, "21-manage");
+    await admin.getByRole("button", { name: "Close" }).click();
+    await admin.getByRole("tab", { name: /^Competitions/ }).click();
+    await shot(admin, "22-competitions");
+    await admin.getByRole("button", { name: "Open Kon-Tiki 2027 Raft" }).click();
+    await admin.getByRole("heading", { name: "Kon-Tiki 2027 Raft" }).waitFor();
+    await admin.getByRole("link", { name: "People" }).click();
+    await admin.getByText("Administrator of the website").waitFor();
+    await admin.getByRole("button", { name: "Add a person" }).click();
+    await admin.getByLabel("Name", { exact: true }).fill("Hal Head");
+    await admin.getByLabel("Password").fill("campfire-7");
+    await admin.getByLabel("Role").selectOption("head");
+    await admin.locator("dialog summary").first().click();
+    await admin.getByLabel(/^All of/).first().check();
+    await shot(admin, "23-head");
+    await admin.getByRole("button", { name: "Save" }).click();
+    await admin.getByRole("button", { name: /Hal Head/ }).waitFor();
+    await shot(admin, "24-people");
+    await admin.context().close();
+  });
+  await step("the department head adds a judge and sees only their department", async () => {
+    const hal = await phone("Hal's phone");
+    await hal.page.goto(`${cloud.base}/join/KT27`);
+    await hal.page.getByLabel("Username").fill("hal.head");
+    await hal.page.getByLabel("Password").fill("campfire-7");
+    await hal.page.getByRole("button", { name: "Sign in" }).click();
+    await sent(hal.page);
+    assert.equal(await hal.page.getByRole("link", { name: "Set up" }).count(), 0);
+    await hal.page.getByRole("link", { name: "Progress" }).click();
+    await hal.page.getByRole("heading", { name: /% marked/ }).waitFor();
+    await shot(hal.page, "25-head-progress");
+    await hal.page.getByRole("link", { name: "People" }).click();
+    assert.equal(await hal.page.getByRole("button", { name: /Sue Scorer/ }).isDisabled(), true);
+    await hal.page.getByRole("button", { name: /Bob Builder/ }).click();
+    await hal.page.getByText("Bob Builder also marks for another department").waitFor();
+    await hal.page.getByRole("button", { name: "Close" }).click();
+    await hal.page.getByRole("button", { name: "Add a judge" }).click();
+    await hal.page.getByLabel("Name", { exact: true }).fill("Nina New");
+    await hal.page.locator("dialog summary").first().click();
+    await hal.page.getByLabel(/^All of/).check();
+    await shot(hal.page, "26-head-adds-judge");
+    await hal.page.getByRole("button", { name: "Save" }).click();
+    await hal.page.getByRole("button", { name: /Nina New/ }).waitFor();
+    await hal.context.close();
   });
 
   console.log("Fringe on a PC with no internet");

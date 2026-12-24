@@ -25,6 +25,8 @@ export class Registry extends DurableObject<Env> {
     ctx.storage.sql.exec(
       `CREATE TABLE IF NOT EXISTS comps (id TEXT PRIMARY KEY, account TEXT, owner TEXT, name TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID`,
     );
+    // Where administrators of the website went in, to put them out once they are none any more.
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS visits (account TEXT NOT NULL, comp TEXT NOT NULL, PRIMARY KEY (account, comp)) WITHOUT ROWID`);
   }
 
   find(code: string): string | null {
@@ -72,6 +74,18 @@ export class Registry extends DurableObject<Env> {
   counts(): Record<Id, number> {
     const rows = this.ctx.storage.sql.exec(`SELECT account, COUNT(*) AS n FROM comps WHERE account IS NOT NULL GROUP BY account`).toArray();
     return Object.fromEntries(rows.map((r) => [r.account as string, r.n as number]));
+  }
+
+  visit(account: Id, comp: Id): void {
+    this.ctx.storage.sql.exec(`INSERT INTO visits (account, comp) VALUES (?, ?) ON CONFLICT DO NOTHING`, account, comp);
+  }
+
+  visits(): { account: Id; comp: Id }[] {
+    return this.ctx.storage.sql.exec(`SELECT account, comp FROM visits`).toArray() as unknown as { account: Id; comp: Id }[];
+  }
+
+  endVisit(account: Id, comp: Id): void {
+    this.ctx.storage.sql.exec(`DELETE FROM visits WHERE account = ? AND comp = ?`, account, comp);
   }
 
   disown(account: Id): void {

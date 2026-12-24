@@ -15,6 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const home = join(root, "local/cloudflare");
 const keyFile = join(home, "setup-key.txt");
 const googleFile = join(home, "google.json");
+const adminsFile = join(home, "admins.txt");
 const SITE = "https://trophybase.org";
 mkdirSync(home, { recursive: true });
 
@@ -46,8 +47,10 @@ if (!existsSync(keyFile)) {
 }
 const key = readFileSync(keyFile, "utf8").trim();
 const google = googleClient();
+// Kept out of the repository, because these are people's own addresses.
+const admins = existsSync(adminsFile) ? readFileSync(adminsFile, "utf8").replace(/^\uFEFF/, "").split(/[\s,;]+/).filter(Boolean).join(",") : "";
 const secrets = join(home, "secrets.json");
-writeFileSync(secrets, JSON.stringify({ SETUP_KEY: key, ...google }));
+writeFileSync(secrets, JSON.stringify({ SETUP_KEY: key, ...(admins ? { ADMIN_EMAILS: admins } : {}), ...google }));
 // The secrets go up together with the site, so there is never a moment without them.
 const done = wrangler(["deploy", "--secrets-file", secrets]);
 if (done.status !== 0) process.exit(done.status ?? 1);
@@ -56,6 +59,9 @@ Setup key: ${key}
 It is also in ${keyFile}
 To become an administrator, sign up on ${SITE}/account and enter it there. Everybody else waits until an
 administrator approves them on ${SITE}/admin. Keep the key: it is also the way back in.
+
+${admins ? `Main administrators: ${admins}. They have to sign in with Google, or enter the setup key once.` : `To name the main administrators, who alone can appoint others, put their email addresses in
+${adminsFile} and deploy again.`}
 
 ${google ? "Google sign-in is switched on. In the Google console" : `To offer Google sign-in, make an OAuth client of the type "Web application" in the Google console,
 save its JSON file as ${googleFile} and deploy again. There`} the redirect address must be exactly

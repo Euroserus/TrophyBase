@@ -17,9 +17,10 @@ let sent: Mail[];
 let later: Promise<unknown>[];
 let services: AccountServices;
 
+let sql: Sql;
 beforeEach(() => {
   const db = new DatabaseSync(":memory:");
-  const sql: Sql = {
+  sql = {
     all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql["all"]>,
     transaction: (fn) => fn(),
   };
@@ -32,7 +33,7 @@ beforeEach(() => {
     setupKey: "the-key",
     mail: async (m) => void sent.push(m),
     later: (work) => void later.push(work),
-    comps: { list: async () => [], counts: async () => ({}), open: async () => null, remove: async () => {}, settle: async () => {} },
+    comps: { list: async () => [], counts: async () => ({}), open: async () => null, enter: async () => null, remove: async () => {}, settle: async () => {} },
   };
 });
 
@@ -298,4 +299,45 @@ test("a new password also puts out whoever copied this browser's cookie", async 
   const r = await ask("account/password", { current: PASSWORD, password: "another-password" }, { cookie });
   expect((await ask("account", undefined, { cookie })).body.account).toBeNull();
   expect((await ask("account", undefined, { cookie: r.cookie })).body.account.name).toBe("Pat");
+});
+
+test("the main administrator is one by proving the address, and alone appoints others", async () => {
+  store = new AccountStore(sql, () => now, ["pat@example.org"]);
+  const as = (cookie: string) => async (path: string, body?: unknown) => {
+    const r = await ask(path, body, { cookie });
+    return r.status === 200 ? r.body : r.body.error;
+  };
+  const pat = as((await signUp()).cookie);
+  // Anybody can type that address, so it means nothing yet.
+  expect((await pat("account")).account).toMatchObject({ status: "pending", admin: false, permanent: false });
+  expect(await pat("admin/log")).toBe("not-admin");
+  await pat("account/verify", { token: tokenIn(sent[0]!) });
+  expect((await pat("account")).account).toMatchObject({ status: "approved", admin: true, permanent: true, appoints: true });
+
+  const ann = as((await signUp("ann@example.org")).cookie);
+  const bob = as((await signUp("bob@example.org")).cookie);
+  const id = async (who: typeof ann) => (await who("account")).account.id as string;
+  const [patId, annId, bobId] = [await id(pat), await id(ann), await id(bob)];
+  expect(await pat(`admin/accounts/${annId}`, { status: "approved", admin: true })).toMatchObject({ admin: true, appoints: false });
+  // Ann decides who is a competition leader, but not who is an administrator.
+  expect(await ann(`admin/accounts/${bobId}`, { status: "approved" })).toMatchObject({ status: "approved", admin: false });
+  expect(await ann(`admin/accounts/${bobId}`, { admin: true })).toBe("not-appointer");
+  await pat(`admin/accounts/${bobId}`, { admin: true });
+  for (const [who, error] of [[bobId, "not-appointer"], [patId, "permanent"]]) {
+    expect(await ann(`admin/accounts/${who}`, { admin: false })).toBe(error);
+    expect(await ann(`admin/accounts/${who}`, { status: "blocked" })).toBe(error);
+    expect(await ann(`admin/accounts/${who}/reset-link`, {})).toBe(error);
+    expect(await ann(`admin/accounts/${who}/delete`, {})).toBe(error);
+  }
+  now += 31 * DAY;
+  store.sweep(new Set());
+  expect((await pat("account")).account.admin).toBe(true);
+  expect(await pat(`admin/accounts/${bobId}`, { admin: false })).toMatchObject({ status: "approved", admin: false });
+});
+
+test("the setup key also makes the main administrator, when no email can be sent", async () => {
+  store = new AccountStore(sql, () => now, ["pat@example.org"]);
+  const { cookie } = await signUp();
+  const r = await ask("account/setup", { key: "the-key" }, { cookie });
+  expect(r.body.account).toMatchObject({ verified: false, admin: true, permanent: true, appoints: true });
 });

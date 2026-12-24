@@ -120,8 +120,8 @@ function Details() {
               </Select>
             </Field>
           </div>
-          <Check label="Judges can see all marks and standings" hint="Otherwise judges only see the activities they mark." checked={form.judgesSeeResults} onChange={(judgesSeeResults) => set({ judgesSeeResults })} />
-          <Check label="Freeze marks" hint="Judges and scorers can no longer change anything. Admins still can." checked={form.frozen} onChange={(frozen) => set({ frozen })} />
+          <Check label="Judges can see all marks and standings" hint="Otherwise judges and department heads only see their own activities." checked={form.judgesSeeResults} onChange={(judgesSeeResults) => set({ judgesSeeResults })} />
+          <Check label="Freeze marks" hint="Judges, department heads and scorers can no longer change anything. Admins still can." checked={form.frozen} onChange={(frozen) => set({ frozen })} />
           <Problem>{task.error}</Problem>
         </Section>
         <div className="section-foot">

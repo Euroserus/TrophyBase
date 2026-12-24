@@ -5,12 +5,13 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::store::Event;
+use crate::store::{Access, Event};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Role {
     Viewer,
     Judge,
+    Head,
     Scorer,
     Admin,
     Owner,
@@ -22,6 +23,7 @@ impl Role {
             "owner" => Role::Owner,
             "admin" => Role::Admin,
             "scorer" => Role::Scorer,
+            "head" => Role::Head,
             "judge" => Role::Judge,
             "viewer" => Role::Viewer,
             _ => return None,
@@ -32,8 +34,14 @@ impl Role {
         match self {
             Role::Owner => true,
             Role::Admin => other < Role::Admin,
+            Role::Head => other == Role::Judge,
             _ => false,
         }
+    }
+
+    /// Roles that only reach the activities they were given.
+    pub fn is_scoped(self) -> bool {
+        matches!(self, Role::Head | Role::Judge)
     }
 }
 
@@ -104,6 +112,9 @@ pub fn refuse(ctx: &WriteContext, e: &Event) -> Option<&'static str> {
             if ctx.role == Role::Scorer {
                 return None;
             }
+            if ctx.role == Role::Head {
+                return (!ctx.scope.contains(parts[0])).then_some("not-assigned");
+            }
             if e.actor != ctx.id {
                 return Some("not-yours");
             }
@@ -125,11 +136,24 @@ pub fn refuse(ctx: &WriteContext, e: &Event) -> Option<&'static str> {
     }
 }
 
+/// Which of these assignments a department head has no say over, sorted. A judge who also marks elsewhere
+/// stays assigned there, and only an admin may change their name or how they sign in.
+pub fn beyond_head(head: &Access, given: &Value) -> Vec<String> {
+    let own: Vec<&str> = head.me["activities"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if head.role != Role::Head || own.contains(&"*") {
+        return Vec::new();
+    }
+    let mut out: Vec<String> =
+        given.as_array().into_iter().flatten().filter_map(Value::as_str).filter(|g| !own.contains(g) && !head.scope.contains(*g)).map(str::to_owned).collect();
+    out.sort();
+    out
+}
+
 pub fn can_read(role: Role, scope: &HashSet<String>, judges_see_results: bool, entity: &str, key: &str) -> bool {
     if SECRET.contains(&entity) {
         return false;
     }
-    if role != Role::Judge || judges_see_results {
+    if !role.is_scoped() || judges_see_results {
         return true;
     }
     match entity {

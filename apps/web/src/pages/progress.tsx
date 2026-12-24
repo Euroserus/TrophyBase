@@ -5,12 +5,12 @@ import { clock, formatValue, num, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useResults, useStatus, useTask } from "../lib/hooks.ts";
 import { Button, Dialog, Empty, PageHead, Problem, Select } from "../ui.tsx";
 
-/** Things a scorer should look at. Counted in the navigation. */
+/** Things a scorer or department head should look at. Counted in the navigation. */
 export function useAttention(): { conflicts: Doc[]; total: number } {
   const state = useComp();
   const access = useAccess();
   return useMemo(() => {
-    const conflicts = access.at("scorer") ? state.conflicts.filter((d) => d.entity !== "member") : [];
+    const conflicts = state.conflicts.filter((d) => (access.at("scorer") ? d.entity !== "member" : ["score", "sheet", "match"].includes(d.entity) && access.runs(d.key.split("/")[0]!)));
     return { conflicts, total: conflicts.length };
   }, [state, access]);
 }
@@ -73,7 +73,9 @@ export function ProgressPage() {
   const { conflicts } = useAttention();
   const [section, setSection] = useState("");
   const [recent, setRecent] = useState(false);
-  const activities = state.activities.filter((a) => a.status !== "draft" && (!section || (a.sectionId ?? "none") === section));
+  const mine = state.activities.filter((a) => a.status !== "draft" && (access.seesAll || access.scope.has(a.id)));
+  const sections = state.sections.filter((s) => access.seesAll || mine.some((a) => a.sectionId === s.id));
+  const activities = mine.filter((a) => (!section || (a.sectionId ?? "none") === section));
   const teams = state.teams.filter((t) => t.status !== "withdrawn");
   let done = 0;
   let total = 0;
@@ -92,11 +94,11 @@ export function ProgressPage() {
         title={total ? `${Math.floor((done / total) * 100)}% marked` : "Nothing to mark yet"}
         actions={
           <>
-            {access.at("scorer") ? <Button onClick={() => setRecent(true)}>Latest changes</Button> : null}
-            {state.sections.length > 1 ? (
+            {access.at("head") ? <Button onClick={() => setRecent(true)}>Latest changes</Button> : null}
+            {sections.length > 1 ? (
               <Select aria-label="Section" className="input fit" value={section} onChange={(e) => setSection(e.target.value)}>
                 <option value="">Every section</option>
-                {state.sections.map((s) => (
+                {sections.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
@@ -106,7 +108,7 @@ export function ProgressPage() {
           </>
         }
       >
-        {total ? `${plural(total - done, "sheet", "sheets")} outstanding of ${total}` : "Add teams and activities under Set up."}
+        {total ? `${plural(total - done, "sheet", "sheets")} outstanding of ${total}` : access.at("admin") ? "Add teams and activities under Set up." : "The organisers have not added teams and activities for you yet."}
       </PageHead>
       {total ? (
         <>

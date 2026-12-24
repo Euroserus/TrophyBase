@@ -1,6 +1,7 @@
 import {
   atLeast,
   computeResults,
+  isScoped,
   judgeActivities,
   type CompState,
   type Doc,
@@ -48,7 +49,9 @@ export interface Access {
   at: (role: Role) => boolean;
   /** Activities this person may mark. */
   scope: ReadonlySet<Id>;
-  /** Whether standings make sense here: a judge only holds part of the marks. */
+  /** Whether they look after everybody's marks in this activity, and do not only give their own. */
+  runs: (activity: Id) => boolean;
+  /** Whether standings make sense here: a judge or department head only holds part of the marks. */
   seesAll: boolean;
 }
 
@@ -57,12 +60,16 @@ export function useAccess(): Access {
   const state = useComp();
   const me = client.me;
   return useMemo(
-    () => ({
-      me,
-      at: (role) => atLeast(me.role, role),
-      scope: judgeActivities(me, state.activities),
-      seesAll: me.role !== "judge" || state.settings.judgesSeeResults,
-    }),
+    () => {
+      const scope = judgeActivities(me, state.activities);
+      return {
+        me,
+        at: (role) => atLeast(me.role, role),
+        scope,
+        runs: (activity) => atLeast(me.role, "scorer") || (me.role === "head" && scope.has(activity)),
+        seesAll: !isScoped(me.role) || state.settings.judgesSeeResults,
+      };
+    },
     [me, state],
   );
 }

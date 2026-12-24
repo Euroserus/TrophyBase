@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::local::{self, is_local, is_ours};
-use crate::permissions::{Role, CONFIG, SECRET};
+use crate::permissions::{beyond_head, can_read, Role, CONFIG, SECRET};
 use crate::secrets::{check_password, hash_password, hex, new_token, random_bytes, random_id, same_text, sha256};
 use crate::store::{now, Access, Session, PULL_LIMIT, PUSH_LIMIT};
 use crate::{web, Comp, Hub};
@@ -364,16 +364,21 @@ async fn comp_action(
         }
         ("GET", "history") => {
             let entity = query.get("entity").map_or("", String::as_str);
-            need(if entity == "member" { Role::Admin } else { Role::Scorer })?;
+            let key = query.get("key").map_or("", String::as_str);
+            need(if entity == "member" { Role::Admin } else { Role::Head })?;
             if SECRET.contains(&entity) {
                 return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", "Not allowed."));
             }
-            Ok(Json(json!(comp.store().history(entity, query.get("key").map_or("", String::as_str))?)))
+            if !can_read(access.role, &access.scope, access.judges_see_results, entity, key) {
+                return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", "This belongs to another department."));
+            }
+            Ok(Json(json!(comp.store().history(entity, key)?)))
         }
         ("GET", "recent") => {
-            need(Role::Scorer)?;
+            need(Role::Head)?;
             let limit = query.get("limit").and_then(|l| l.parse().ok()).filter(|l| *l > 0).unwrap_or(100);
-            Ok(Json(json!(comp.store().recent(limit.min(500))?)))
+            let scope = (access.role.is_scoped() && !access.judges_see_results).then_some(&access.scope);
+            Ok(Json(json!(comp.store().recent(limit.min(500), scope)?)))
         }
         ("GET", "quarantine") => {
             need(Role::Admin)?;
@@ -389,12 +394,15 @@ async fn comp_action(
             Ok(Json(json!({ "ok": true })))
         }
         ("POST", "members") => {
-            need(Role::Admin)?;
+            need(Role::Head)?;
             let answer = save_member(&comp, &access, &body(&raw)?).await?;
             comp.announce();
             Ok(answer)
         }
         ("POST", "password") => {
+            if access.me["site"] == json!(true) {
+                return Err(ApiError::new(StatusCode::FORBIDDEN, "site-admin", "You came in with your account on the website, so you have no password here."));
+            }
             let password = text(&body(&raw)?, "password");
             check_new_password(&password)?;
             let secret = hash(password).await;
@@ -486,10 +494,28 @@ async fn save_member(comp: &Comp, by: &Access, r: &Value) -> Answer {
         None => None,
     };
     let old_role = existing.as_ref().and_then(|m| m["role"].as_str()).and_then(Role::parse);
+    if existing.as_ref().is_some_and(|m| m["site"] == json!(true)) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "site-admin", "This is an administrator of the website. Only the website can remove them."));
+    }
     if !by.role.can_manage(role) || old_role.is_some_and(|o| !by.role.can_manage(o)) {
-        return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", "Only an owner can change owners and admins."));
+        let message = if by.role == Role::Head { "A department head can only change judges." } else { "Only an owner can change owners and admins." };
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", message));
     }
     let active = r["active"] != json!(false);
+    let elsewhere = existing.as_ref().map(|m| beyond_head(by, &m["activities"])).unwrap_or_default();
+    if beyond_head(by, &r["activities"]) != elsewhere {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "not-your-department", "You can only assign judges to your own departments."));
+    }
+    if let Some(old) = existing.as_ref().filter(|_| !elsewhere.is_empty()) {
+        let same = old["name"] == json!(name) && old["username"] == json!(username) && old["active"] == json!(active);
+        if !same || secret.is_some() || r["badge"] == json!(true) {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "not-your-department",
+                "This judge also marks for another department, so only an admin can change more than your own activities.",
+            ));
+        }
+    }
     let others: Vec<Value> = store
         .all_of("member")?
         .into_iter()
@@ -499,13 +525,13 @@ async fn save_member(comp: &Comp, by: &Access, r: &Value) -> Answer {
     if others.iter().any(|m| m["username"] == json!(username)) {
         return Err(ApiError::new(StatusCode::CONFLICT, "username-taken", format!("The username \"{username}\" is already in use.")));
     }
-    if old_role == Some(Role::Owner) && (role != Role::Owner || !active) && !others.iter().any(|m| m["role"] == json!("owner")) {
+    if old_role == Some(Role::Owner) && (role != Role::Owner || !active) && !others.iter().any(|m| m["role"] == json!("owner") && m["site"] != json!(true)) {
         return Err(ApiError::new(StatusCode::CONFLICT, "last-owner", "Make somebody else an owner first."));
     }
 
     let id = given_id.unwrap_or_else(|| random_id(12));
     let mut member = json!({ "name": name, "username": username, "role": r["role"], "active": active });
-    if role == Role::Judge {
+    if role.is_scoped() {
         member["activities"] = json!(r["activities"].as_array().cloned().unwrap_or_default());
     }
     if existing.as_ref() != Some(&member) {

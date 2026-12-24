@@ -1,3 +1,4 @@
+import { ROLES } from "./types.ts";
 import type { Entity, Id, Member, Role } from "./types.ts";
 
 /**
@@ -6,13 +7,14 @@ import type { Entity, Id, Member, Role } from "./types.ts";
  * same cases against both.
  */
 
-const RANK: Record<Role, number> = { owner: 4, admin: 3, scorer: 2, judge: 1, viewer: 0 };
+const RANK: Record<Role, number> = { owner: 5, admin: 4, scorer: 3, head: 2, judge: 1, viewer: 0 };
 export const atLeast = (role: Role, needed: Role) => RANK[role] >= RANK[needed];
 
 export const ROLE_LABELS: Record<Role, { name: string; can: string }> = {
   owner: { name: "Owner", can: "Everything, including choosing admins and linking the scoring PC" },
-  admin: { name: "Admin", can: "Set up the competition, add people, change locked marks, publish results" },
+  admin: { name: "Admin", can: "See and change everything, except who the owners and admins are" },
   scorer: { name: "Scorer", can: "Capture marks for any activity and settle conflicts" },
+  head: { name: "Department head", can: "Manage the judges and marks of their own departments" },
   judge: { name: "Judge", can: "Mark only the activities assigned to them" },
   viewer: { name: "Viewer", can: "See everything, change nothing" },
 };
@@ -22,14 +24,28 @@ export const SECRET_ENTITIES: readonly Entity[] = ["cred", "session"];
 
 /** Roles somebody may hand out or take away. */
 export function manageableRoles(role: Role): Role[] {
-  if (role === "owner") return ["owner", "admin", "scorer", "judge", "viewer"];
-  if (role === "admin") return ["scorer", "judge", "viewer"];
+  if (role === "owner") return [...ROLES];
+  if (role === "admin") return ["scorer", "head", "judge", "viewer"];
+  if (role === "head") return ["judge"];
   return [];
+}
+
+/** Roles that only reach the activities they were given. */
+export const isScoped = (role: Role) => role === "head" || role === "judge";
+
+/**
+ * Which of these assignments a department head has no say over. A judge who also marks elsewhere stays
+ * assigned there, and only an admin may change their name or how they sign in.
+ */
+export function beyondHead(head: Pick<Member, "role" | "activities">, scope: ReadonlySet<Id>, given: readonly string[] = []): string[] {
+  const own = head.activities ?? [];
+  if (head.role !== "head" || own.includes("*")) return [];
+  return given.filter((g) => !own.includes(g) && !scope.has(g));
 }
 
 export interface WriteContext {
   member: Pick<Member, "role"> & { id: Id };
-  /** Activities this member may mark. */
+  /** Activities this member may mark, or runs as a department head. */
   scope: ReadonlySet<Id>;
   frozen: boolean;
   activityStatus: (id: Id) => "draft" | "open" | "locked" | undefined;
@@ -83,6 +99,7 @@ export function refuse(ctx: WriteContext, w: WriteRequest): string | null {
       if (status === undefined) return "unknown-activity";
       if (status === "locked") return "locked";
       if (role === "scorer") return null;
+      if (role === "head") return ctx.scope.has(activity) ? null : "not-assigned";
       if (w.actor !== id) return "not-yours";
       if (!ctx.scope.has(activity)) return "not-assigned";
       if (judge && judge !== id) return "not-yours";
@@ -110,7 +127,7 @@ export const REASONS: Record<string, string> = {
   verified: "The sheet was already verified by a scorer.",
 };
 
-/** What a member may read. Judges see only their own activities unless the competition says otherwise. */
+/** What a member may read. Judges and department heads see only their own activities unless the competition says otherwise. */
 export function canRead(
   member: Pick<Member, "role">,
   scope: ReadonlySet<Id>,
@@ -119,7 +136,7 @@ export function canRead(
   key: string,
 ): boolean {
   if (SECRET_ENTITIES.includes(entity)) return false;
-  if (member.role !== "judge" || judgesSeeResults) return true;
+  if (!isScoped(member.role) || judgesSeeResults) return true;
   if (entity === "score" || entity === "sheet" || entity === "match") return scope.has(key.slice(0, key.indexOf("/")));
   return entity !== "penalty" && entity !== "published";
 }

@@ -1,7 +1,7 @@
 import type { Account, AdminAccount, AdminComp, AdminLogEntry } from "@trophybase/core";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "wouter";
-import { accountCall, useAccount, useLoad } from "../lib/account.ts";
+import { Link, useLocation } from "wouter";
+import { accountCall, openAsAdmin, useAccount, useLoad } from "../lib/account.ts";
 import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { Button, Confirm, Dialog, Empty, Field, Input, Notice, PageHead, Problem, Select, Tabs } from "../ui.tsx";
@@ -25,8 +25,8 @@ export function AdminPage() {
       <AccountTop />
       <main className="ac-card-page">
         <div className="ac-card">
-          <h1>For administrators only</h1>
-          <p className="soft">{account ? `You are signed in as ${account.email}, which is not an administrator.` : "Sign in with an administrator's account to see this page."}</p>
+          <h1>For global admins only</h1>
+          <p className="soft">{account ? `You are signed in as ${account.email}, which is not a global admin.` : "Sign in with a global admin's account to see this page."}</p>
           {account ? (
             <Link className="btn" href="/account">
               Go to your account
@@ -152,14 +152,13 @@ function Waiting({ account: a, onDone }: { account: AdminAccount; onDone: () => 
   );
 }
 
-const STATUS = { approved: ["Approved", "tag-good"], pending: ["Waiting", "tag-warn"], blocked: ["Blocked", "tag-bad"] } as const;
+const STATUS = { approved: ["Competition leader", "tag-good"], pending: ["Waiting", "tag-warn"], blocked: ["Blocked", "tag-bad"] } as const;
 
 function Status({ a }: { a: AdminAccount }) {
   const [text, look] = STATUS[a.status];
   return (
     <span className="ac-tags">
-      <span className={`tag ${look}`}>{text}</span>
-      {a.admin ? <span className="tag">Administrator</span> : null}
+      {a.admin ? <span className="tag tag-good">Global admin</span> : <span className={`tag ${look}`}>{text}</span>}
     </span>
   );
 }
@@ -180,10 +179,10 @@ function Accounts({ list, me, onDone }: { list: AdminAccount[]; me: Account; onD
         <Input type="search" aria-label="Search accounts" placeholder="Name, email or group" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Select aria-label="Show accounts" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}>
           <option value="all">Everyone</option>
-          <option value="approved">Approved</option>
+          <option value="approved">Competition leaders</option>
           <option value="pending">Waiting</option>
           <option value="blocked">Blocked</option>
-          <option value="admin">Administrators</option>
+          <option value="admin">Global admins</option>
         </Select>
       </div>
       {rows.length ? (
@@ -237,14 +236,14 @@ function Accounts({ list, me, onDone }: { list: AdminAccount[]; me: Account; onD
       ) : (
         <Empty title="Nobody found" />
       )}
-      {managed ? <Manage key={managed.id} account={managed} onClose={() => setOpen(null)} onDone={onDone} /> : null}
+      {managed ? <Manage key={managed.id} me={me} account={managed} onClose={() => setOpen(null)} onDone={onDone} /> : null}
     </section>
   );
 }
 
-function Manage({ account: a, onClose, onDone }: { account: AdminAccount; onClose: () => void; onDone: () => void }) {
+function Manage({ me, account: a, onClose, onDone }: { me: Account; account: AdminAccount; onClose: () => void; onDone: () => void }) {
   const task = useTask();
-  const [asking, setAsking] = useState<"block" | "admin" | "delete" | null>(null);
+  const [asking, setAsking] = useState<"block" | "take" | "admin" | "delete" | null>(null);
   const [link, setLink] = useState<{ url: string; expiresAt: number } | null>(null);
   const update = (body: Parameters<typeof change>[1]) =>
     void task.run(async () => {
@@ -284,13 +283,20 @@ function Manage({ account: a, onClose, onDone }: { account: AdminAccount; onClos
         <p>They are signed out everywhere, and cannot put new competitions online. Competitions that are already online keep working.</p>
       </Confirm>
     );
+  if (asking === "take")
+    return (
+      <Confirm title={`Remove ${a.name} as a competition leader?`} action="Remove rights" danger busy={task.busy} error={task.error} onClose={cancel} onConfirm={() => update({ status: "pending" })}>
+        <p>They cannot put new competitions online, nor open theirs from the account page, until somebody approves them again. Competitions that are already online keep working.</p>
+      </Confirm>
+    );
   if (asking === "admin")
     return (
-      <Confirm title={`Make ${a.name} an administrator?`} action="Make administrator" busy={task.busy} error={task.error} onClose={cancel} onConfirm={() => update({ admin: true })}>
-        <p>They can then approve and block people, delete competitions, and make other administrators.</p>
+      <Confirm title={`Make ${a.name} a global admin?`} action="Make global admin" busy={task.busy} error={task.error} onClose={cancel} onConfirm={() => update({ admin: true })}>
+        <p>They can then decide who is a competition leader, and open, change and delete every competition on the website.{me.permanent ? "" : " They can also make other global admins."}</p>
       </Confirm>
     );
 
+  const fixed = a.permanent || (a.admin && !me.appoints);
   return (
     <Dialog title={a.name} onClose={onClose}>
       <div>
@@ -310,11 +316,12 @@ function Manage({ account: a, onClose, onDone }: { account: AdminAccount; onClos
       </dl>
       <Problem>{task.error}</Problem>
       {link ? <ResetLink link={link} account={a} /> : null}
-      <ul className="ac-rows">
+      {fixed ? <Notice>{a.permanent ? "This is the main global admin, set by the website itself." : "Only the main global admin can change other global admins."}</Notice> : null}
+      <ul className="ac-rows" hidden={fixed}>
         {a.status !== "approved" ? (
           <li>
             <p className="ac-main">
-              <span>They may put competitions online.</span>
+              <span>Makes them a competition leader, who may put competitions online.</span>
             </p>
             <Button kind="main" disabled={task.busy} onClick={() => update({ status: "approved" })}>
               {a.status === "blocked" ? "Unblock and approve" : "Approve"}
@@ -331,18 +338,28 @@ function Manage({ account: a, onClose, onDone }: { account: AdminAccount; onClos
             </Button>
           </li>
         )}
-        {a.status === "approved" ? (
+        {a.status === "approved" && !a.admin ? (
           <li>
             <p className="ac-main">
-              <span>{a.admin ? "They can approve people and delete competitions." : "Lets them approve people, like you."}</span>
+              <span>They are a competition leader, and may put competitions online.</span>
+            </p>
+            <Button disabled={task.busy} onClick={() => setAsking("take")}>
+              Remove as leader
+            </Button>
+          </li>
+        ) : null}
+        {a.status === "approved" && me.appoints ? (
+          <li>
+            <p className="ac-main">
+              <span>{a.admin ? "They can approve people, and open every competition." : "Lets them approve people and open every competition, like you."}</span>
             </p>
             {a.admin ? (
               <Button disabled={task.busy} onClick={() => update({ admin: false })}>
-                Remove as administrator
+                Remove as global admin
               </Button>
             ) : (
               <Button disabled={task.busy} onClick={() => setAsking("admin")}>
-                Make administrator
+                Make global admin
               </Button>
             )}
           </li>
@@ -387,6 +404,8 @@ function ResetLink({ link, account }: { link: { url: string; expiresAt: number }
 function Competitions({ list, onDone }: { list: AdminComp[]; onDone: () => void }) {
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<AdminComp | null>(null);
+  const [, go] = useLocation();
+  const task = useTask();
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = list
     .filter((c) => words.every((w) => `${c.code} ${c.name} ${c.owner?.name ?? ""} ${c.owner?.email ?? ""}`.toLowerCase().includes(w)))
@@ -397,6 +416,8 @@ function Competitions({ list, onDone }: { list: AdminComp[]; onDone: () => void 
       <div className="ac-tools">
         <Input type="search" aria-label="Search competitions" placeholder="Code, name or owner" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
+      <p className="soft">You can open every competition with an owner's rights. You then appear under People there, and in the log here.</p>
+      <Problem>{task.error}</Problem>
       {rows.length ? (
         <div className="table-wrap ac-table">
           <table>
@@ -425,6 +446,9 @@ function Competitions({ list, onDone }: { list: AdminComp[]; onDone: () => void 
                     <When at={c.createdAt} />
                   </td>
                   <td>
+                    <Button className="btn-small" aria-label={`Open ${c.name}`} disabled={task.busy} onClick={() => void task.run(async () => go(`/c/${encodeURIComponent((await openAsAdmin(c.id)).sid)}/`))}>
+                      Open
+                    </Button>{" "}
                     <Button className="btn-small" aria-label={`Delete ${c.name}`} onClick={() => setDeleting(c)}>
                       Delete
                     </Button>

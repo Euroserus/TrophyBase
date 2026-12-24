@@ -11,7 +11,12 @@ export interface Account {
   /** Group, role or whatever helps an admin recognise them. */
   about: string;
   status: AccountStatus;
+  /** A global admin: decides who may put competitions here, and can open every one of them. */
   admin: boolean;
+  /** May say who the other administrators are. Everybody who is one, unless the server names somebody. */
+  appoints: boolean;
+  /** Named in the settings of the server, so nobody can take it away here. */
+  permanent: boolean;
   /** They proved the address is theirs. */
   verified: boolean;
   hasPassword: boolean;

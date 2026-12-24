@@ -1,7 +1,7 @@
 import { foldKey } from "../fold.ts";
 import type { Version } from "../fold.ts";
 import { Clock, HLC_PATTERN, randomId } from "../hlc.ts";
-import { canRead, refuse, SECRET_ENTITIES } from "../permissions.ts";
+import { canRead, isScoped, refuse, SECRET_ENTITIES } from "../permissions.ts";
 import { EVENT_SIZE_LIMIT, SYNC_PULL_LIMIT } from "../protocol.ts";
 import type { HistoryEntry, Me, Quarantined, ReplicateResponse, SyncResponse } from "../protocol.ts";
 import { DEFAULT_SETTINGS, judgeActivities } from "../state.ts";
@@ -112,7 +112,7 @@ export class CompStore {
     const member = this.doc<Member>("member", memberId)?.data;
     if (!member?.active) return null;
     const activities =
-      member.role === "judge"
+      isScoped(member.role)
         ? this.docsOf<Activity>("activity").flatMap((d) => (d.data ? [{ id: d.key, sectionId: d.data.sectionId }] : []))
         : [];
     return {
@@ -291,10 +291,17 @@ export class CompStore {
     return this.sql.all(`SELECT * FROM events WHERE entity = ? AND key = ? ORDER BY hlc DESC`, entity, key).map(toEntry);
   }
 
-  /** Latest marks captured, newest first. */
-  recent(limit: number): HistoryEntry[] {
+  /** Latest marks captured, newest first. With `scope`, only those for these activities. */
+  recent(limit: number, scope?: ReadonlySet<Id>): HistoryEntry[] {
+    const only = scope ? JSON.stringify([...scope]) : null;
     return this.sql
-      .all(`SELECT * FROM events WHERE entity IN ('score', 'sheet', 'match', 'penalty') ORDER BY seq DESC LIMIT ?`, limit)
+      .all(
+        `SELECT * FROM events WHERE entity IN ('score', 'sheet', 'match', 'penalty')
+         AND (? IS NULL OR substr(key, 1, instr(key, '/') - 1) IN (SELECT value FROM json_each(?))) ORDER BY seq DESC LIMIT ?`,
+        only,
+        only,
+        limit,
+      )
       .map(toEntry);
   }
 
@@ -387,7 +394,7 @@ function malformed(e: TbEvent): string | null {
 
 /** Changes whenever what this member may see changes, which makes their phone start afresh. */
 function fingerprint(a: Access): string {
-  const text = `${a.me.role}|${a.settings.judgesSeeResults ? 1 : 0}|${a.me.role === "judge" ? [...a.scope].sort().join(",") : ""}`;
+  const text = `${a.me.role}|${a.settings.judgesSeeResults ? 1 : 0}|${isScoped(a.me.role) ? [...a.scope].sort().join(",") : ""}`;
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return h.toString(36);

@@ -141,7 +141,7 @@ function ActivityPage({ id }: { id: Id }) {
         }
         title={`${activity.number}. ${activity.name}`}
         actions={
-          !tournament && access.at("scorer") ? (
+          !tournament && access.runs(id) ? (
             <Tabs
               label="View"
               value={view}
@@ -158,7 +158,7 @@ function ActivityPage({ id }: { id: Id }) {
         {result.worth !== result.max ? `, worth ${num(result.worth)}` : ""}
       </PageHead>
       {activity.instructions ? (
-        <details className="panel" open={!access.at("scorer")}>
+        <details className="panel" open={!access.runs(id)}>
           <summary>Judge's instructions</summary>
           <p className="pre" style={{ marginTop: ".5rem" }}>
             {activity.instructions}
@@ -169,7 +169,7 @@ function ActivityPage({ id }: { id: Id }) {
       {!state.teams.length ? <Empty title="No teams yet">Teams are added under Set up.</Empty> : null}
       {tournament ? (
         <TournamentPage activity={activity} result={result} blocked={!!blocked} />
-      ) : view === "table" && access.at("scorer") ? (
+      ) : view === "table" && access.runs(id) ? (
         <TableEntry activity={activity} result={result} blocked={!!blocked} />
       ) : (
         <TeamList activity={activity} result={result} />
@@ -238,7 +238,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
   const sheetDoc = useDoc("sheet", key);
   const sheet: Sheet = sheetDoc?.data ?? { status: "open" };
   const blockedActivity = useBlocked(activity, activityId);
-  const blocked = blockedActivity ?? (sheet.status === "verified" && !access.at("scorer") ? "This sheet has been verified. Ask a scorer if something has to change." : null);
+  const blocked = blockedActivity ?? (sheet.status === "verified" && !access.runs(activityId) ? "This sheet has been verified. Ask a scorer if something has to change." : null);
   const [asking, setAsking] = useState(false);
   const [more, setMore] = useState(false);
   if (!activity || !team) return <Gone />;
@@ -325,7 +325,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
         {!more && sheet.comment ? <span className="soft small">“{sheet.comment}”</span> : null}
         {!more && sheet.penalty ? <span className="tag tag-warn">−{num(sheet.penalty)} penalty</span> : null}
       </div>
-      {more ? <Extras key={`x${key}`} sheet={sheet} max={result.max} disabled={!!blocked} canTotal={access.at("scorer")} onSave={save} /> : null}
+      {more ? <Extras key={`x${key}`} sheet={sheet} max={result.max} disabled={!!blocked} canTotal={access.runs(activityId)} onSave={save} /> : null}
 
       <div className="sheet-foot">
         <div className="grow">
@@ -340,7 +340,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
             </div>
           ) : null}
         </div>
-        {!blocked && access.at("scorer") && sheet.status === "done" ? <Button onClick={() => save({ status: "verified" })}>Verify</Button> : null}
+        {!blocked && access.runs(activityId) && sheet.status === "done" ? <Button onClick={() => save({ status: "verified" })}>Verify</Button> : null}
         {sheet.status === "open" ? (
           <Button kind="main" big disabled={!!blocked || !row} onClick={() => (blanks && !typedTotal && !sheet.outcome && !(optional && row?.value != null) ? setAsking(true) : handIn())}>
             Hand in

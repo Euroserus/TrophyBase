@@ -47,7 +47,7 @@ A sync cursor is `epoch.view.sequence`. If the epoch or sequence does not fit, t
 
 ## Access
 
-Passwords are stored as PBKDF2-SHA-256 with 100 000 rounds, the most a Worker allows. Badges hold a random 128-bit secret. Session tokens and badge secrets are stored hashed. All of these replicate between cloud and PC, so that a sign-in works on both, but are never sent to phones. Five wrong passwords start a delay that doubles up to 15 minutes. Judges only receive marks for their own activities unless the organisers allow more.
+Passwords are stored as PBKDF2-SHA-256 with 100 000 rounds, the most a Worker allows. Badges hold a random 128-bit secret. Session tokens and badge secrets are stored hashed. All of these replicate between cloud and PC, so that a sign-in works on both, but are never sent to phones. Five wrong passwords start a delay that doubles up to 15 minutes. Judges and department heads only receive marks for their own activities unless the organisers allow more.
 
 Organisers' accounts on the website are something else: they only decide who may put a competition there. See [accounts](accounts.md). Their logic is in `accounts.ts` and `account-handler.ts` in `packages/core/src/server`, and nothing that scores depends on it.
 

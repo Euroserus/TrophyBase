@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { CompSettings, CreateRequest, Id, Role, Session } from "@trophybase/core";
-import { bearer, CompStore, createComp, errorResponse, handleComp, HttpError, linkHub, openAsOwner, sha256 } from "@trophybase/core/server";
+import { bearer, CompStore, createComp, dismissSiteAdmin, errorResponse, handleComp, HttpError, linkHub, openAsOwner, openAsSiteAdmin, sha256 } from "@trophybase/core/server";
 import type { Sql } from "@trophybase/core/server";
 import type { Env } from "./index.ts";
 
@@ -47,6 +47,21 @@ export class Competition extends DurableObject<Env> {
   /** For the account that put this here. Null when `owner` is no owner any more. */
   async openAsOwner(owner: Id, account: Id): Promise<Session | null> {
     return this.store.exists() ? openAsOwner(this.store, owner, account) : null;
+  }
+
+  async openAsSiteAdmin(admin: { id: Id; name: string }): Promise<Session | null> {
+    if (!this.store.exists()) return null;
+    const session = await openAsSiteAdmin(this.store, admin);
+    this.poke();
+    return session;
+  }
+
+  /** False when there is nothing here now. A PC can bring the same competition back. */
+  dismissSiteAdmin(account: Id): boolean {
+    if (!this.store.exists()) return false;
+    dismissSiteAdmin(this.store, account);
+    this.poke();
+    return true;
   }
 
   /** End what that account opened. A little slack, because no two clocks agree. */

@@ -1,3 +1,4 @@
+import { isScoped } from "./permissions.ts";
 import type {
   Activity,
   CompSettings,
@@ -141,13 +142,13 @@ function getOr<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   return v;
 }
 
-/** Which activities a judge may mark, with section grants expanded. */
+/** Which activities a judge may mark or a department head runs, with section grants expanded. */
 export function judgeActivities(
   member: Pick<Member, "role" | "activities">,
   activities: Iterable<{ id: Id; sectionId?: Id | null }>,
 ): Set<Id> {
   const grants = new Set(member.activities ?? []);
-  const all = member.role !== "judge" || grants.has("*");
+  const all = !isScoped(member.role) || grants.has("*");
   const out = new Set<Id>();
   for (const a of activities) {
     if (all || grants.has(a.id) || (a.sectionId && grants.has(`s:${a.sectionId}`))) out.add(a.id);

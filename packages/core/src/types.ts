@@ -199,16 +199,18 @@ export interface Penalty {
   reason: string;
 }
 
-export const ROLES = ["owner", "admin", "scorer", "judge", "viewer"] as const;
+export const ROLES = ["owner", "admin", "scorer", "head", "judge", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface Member {
   name: string;
   username: string;
   role: Role;
-  /** Judges only. "*" for everything, an activity id, or "s:<section id>". */
+  /** What a judge marks or a department head runs. "*" for everything, an activity id, or "s:<section id>". */
   activities?: string[];
   active: boolean;
+  /** An administrator of the website who looked in. Only the website adds or removes these. */
+  site?: boolean;
 }
 
 export interface Cred {

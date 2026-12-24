@@ -197,6 +197,92 @@ test("who may change what", async (t) => {
   });
 });
 
+test("department heads", async (t) => {
+  const owner = await newComp(base);
+  const admin = await addMember(owner, "adam", "admin");
+  const head = await addMember(admin, "hal", "head", ["s:s1"]);
+  const judge = await addMember(owner, "jen", "judge", ["a1"]);
+  const both = await addMember(owner, "bea", "judge", ["a2", "a3"]);
+  const away = await addMember(owner, "tom", "judge", ["a3"]);
+  const person = (d: Device, change: object = {}) => ({ ...d.session.me, ...change });
+  const status = async (d: Device, r: object) => (await d.api("members", r)).status;
+  const attempt = async (d: Device, entity: any, key: string, data: unknown, actor?: string) => {
+    await d.sync();
+    const e = d.put(entity, key, data, { actor });
+    return (await d.sync()).rejected.find((x) => x.hlc === e.hlc)?.reason ?? null;
+  };
+
+  await t.test("look after every mark in their department, and none outside it", async () => {
+    assert.equal(await attempt(judge, "score", "a1/t1/c1", { v: 1 }), null);
+    assert.equal(await attempt(away, "score", "a3/t1/c1", { v: 2 }), null);
+    assert.equal(await attempt(head, "score", "a1/t1/c1", { v: 3 }), null);
+    assert.equal(await attempt(head, "score", "a2/t1/c1/other", { v: 3 }), null);
+    assert.equal(await attempt(head, "score", "a1/t2/c1", { v: 3 }, judge.session.me.id), null);
+    assert.equal(await attempt(head, "sheet", "a1/t1", { status: "verified" }), null);
+    assert.equal(await attempt(judge, "score", "a1/t1/c1", { v: 5 }), "verified");
+    assert.equal(await attempt(head, "score", "a1/t1/c1", { v: 4 }), null);
+    assert.equal(await attempt(head, "match", "a2/m1", { stage: "pool", order: 1 }), null);
+    assert.equal(await attempt(head, "score", "a3/t1/c1", { v: 5 }), "not-assigned");
+    assert.equal(await attempt(head, "score", "zz/t1/c1", { v: 5 }), "unknown-activity");
+    assert.equal(await attempt(head, "penalty", "p1", { teamId: "t1", points: 1, reason: "" }), "not-allowed");
+    for (const entity of ["activity", "team", "section", "trophy"]) assert.equal(await attempt(head, entity, "a1", {}), "not-allowed");
+  });
+  await t.test("see only what belongs to it", async () => {
+    await owner.sync();
+    owner.put("penalty", "p1", { teamId: "t1", points: 1, reason: "Noise" });
+    await owner.sync();
+    head.cursor = "";
+    await head.sync();
+    assert.deepEqual(head.get("score", "a1/t1/c1"), { v: 4 });
+    assert.equal(head.get("score", "a3/t1/c1"), null);
+    assert.equal(head.get("penalty", "p1"), null);
+    const { body: recent } = await head.api<TbEvent[]>("recent");
+    assert.ok(recent.length && recent.every((e) => /^a[12]\//.test(e.key)));
+    assert.ok((await admin.api<TbEvent[]>("recent")).body.some((e) => e.key.startsWith("a3/")));
+    assert.equal((await head.api("history?entity=score&key=a1/t1/c1")).status, 200);
+    assert.equal((await head.api("history?entity=score&key=a3/t1/c1")).status, 403);
+    assert.equal((await head.api(`history?entity=member&key=${judge.session.me.id}`)).status, 403);
+    for (const action of ["quarantine", "backup"]) assert.equal((await head.api(action)).status, 403, action);
+    assert.equal((await head.api("hubs", {})).status, 403);
+  });
+  await t.test("add, change and remove their own judges", async () => {
+    const fay = await addMember(head, "fay", "judge", ["a1", "s:s1"]);
+    assert.equal(await status(head, person(fay, { name: "Fay", activities: ["a2"], password: "another-one", badge: true })), 200);
+    assert.equal(await status(head, person(fay, { active: false })), 200);
+    await assert.rejects(fay.sync(), /401/);
+    assert.equal(await status(head, person(judge, { activities: [] })), 200);
+    assert.equal(await status(head, person(judge, { activities: ["a1"] })), 200);
+  });
+  await t.test("cannot reach further through them", async () => {
+    for (const activities of [["*"], ["a3"], ["a1", "a3"], ["s:other"]]) {
+      assert.equal(await status(head, { name: "X", username: "xx", role: "judge", activities, active: true }), 403, activities.join());
+      assert.equal(await status(head, person(judge, { activities })), 403, activities.join());
+    }
+    for (const role of ["owner", "admin", "scorer", "head", "viewer"]) {
+      assert.equal(await status(head, { name: "X", username: "xx", role, activities: ["a1"], active: true }), 403, role);
+      assert.equal(await status(head, person(judge, { role })), 403, role);
+    }
+    for (const d of [owner, admin, head]) assert.equal(await status(head, person(d, { role: "judge", activities: ["a1"] })), 403);
+  });
+  await t.test("share a judge with another department without taking them over", async () => {
+    assert.equal(await status(head, person(both, { activities: ["a3", "a1"] })), 200);
+    assert.equal(await status(head, person(both, { activities: ["a1"] })), 403);
+    for (const change of [{ password: "another-one" }, { badge: true }, { active: false }, { name: "Z" }, { username: "zed" }]) {
+      assert.equal(await status(head, person(both, { activities: ["a1", "a3"], ...change })), 403, JSON.stringify(change));
+      assert.equal(await status(head, person(away, change)), 403, JSON.stringify(change));
+    }
+  });
+  await t.test("stop at a lock and a freeze like everybody below admin", async () => {
+    await owner.sync();
+    owner.put("activity", "a2", { ...owner.get("activity", "a2"), status: "locked" });
+    await owner.sync();
+    assert.equal(await attempt(head, "score", "a2/t2/c1", { v: 1 }), "locked");
+    owner.put("comp", "main", { ...owner.get("comp", "main"), frozen: true });
+    await owner.sync();
+    assert.equal(await attempt(head, "score", "a1/t2/c1", { v: 1 }), "frozen");
+  });
+});
+
 test("managing people", async (t) => {
   const owner = await newComp(base);
   const admin = await addMember(owner, "adam", "admin");

@@ -189,7 +189,7 @@ test("signing up", async (t) => {
     const r = await b.ask("account/signup", { body: { name: "  Pat \n Person ", email: `  ${email.toUpperCase()} `, password: GOOD, about: "Leader" } });
     const { id, createdAt, ...rest } = r.body.account;
     assert.ok(id && Date.now() - createdAt < 60_000);
-    assert.deepEqual(rest, { name: "Pat Person", email, about: "Leader", status: "pending", admin: false, verified: false, hasPassword: true, hasGoogle: false });
+    assert.deepEqual(rest, { name: "Pat Person", email, about: "Leader", status: "pending", admin: false, appoints: false, permanent: false, verified: false, hasPassword: true, hasGoogle: false });
     assert.deepEqual(r.body.methods, { google: true, mail: true });
     const cookie = r.headers.get("set-cookie")!;
     assert.match(cookie, /^tb=[0-9a-f]{64}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=7776000$/);
@@ -384,7 +384,7 @@ test("administrators", async (t) => {
     const p = await person("approved");
     for (const [who, status, code] of [[p, 403, "not-admin"], [new Browser(), 401, "signed-out"]] as const) {
       for (const path of ["admin/accounts", "admin/comps", "admin/log", "admin/nothing"]) refused(await who.ask(path), status, code);
-      for (const path of [`admin/accounts/${p.id}`, `admin/accounts/${p.id}/reset-link`, `admin/accounts/${p.id}/delete`, "admin/comps/abc/delete"]) {
+      for (const path of [`admin/accounts/${p.id}`, `admin/accounts/${p.id}/reset-link`, `admin/accounts/${p.id}/delete`, "admin/comps/abc/delete", "admin/comps/abc/open"]) {
         refused(await who.ask(path, { body: { admin: true, status: "approved" } }), status, code);
       }
     }
@@ -439,6 +439,50 @@ test("administrators", async (t) => {
     assert.equal((await change(p.id, { status: "pending" })).body.admin, false);
     assert.equal((await change(p.id, { status: "approved" })).body.admin, false);
     refused(await p.ask("admin/log"), 403, "not-admin");
+  });
+  await t.test("open any competition with an owner's rights, until they are administrators no more", async () => {
+    const helper = await person("approved", newEmail(), "Helga Helper");
+    await change(helper.id, { admin: true });
+    const { body: made } = await (await person("approved")).ask<Session>("comps", { body: compBody() });
+    const enter = (who: Browser) => who.ask<Session>(`admin/comps/${made.compId}/open`, { body: {} });
+    refused(await admin.ask("admin/comps/nothing/open", { body: {} }), 404, "no-comp");
+    const { body: session } = await enter(helper);
+    assert.deepEqual([session.me.role, session.me.name, session.me.site], ["owner", "Helga Helper", true]);
+    const inside = new Device(cloud.base, session);
+    await inside.sync();
+    inside.put("team", "t1", { number: "1", name: "From above", status: "active" });
+    assert.deepEqual((await inside.sync()).rejected, []);
+    const judge = await addMember(inside, "jen", "judge", ["*"]);
+    refused(await inside.api("password", { password: PASSWORD }) as Reply, 403, "site-admin");
+    assert.equal((await enter(helper)).body.me.id, session.me.id);
+    assert.ok((await admin.ask<AdminLogEntry[]>("admin/log")).body.some((e) => e.what === `opened the competition Online comp (${made.code})` && e.by.includes(helper.email)));
+
+    // The owner sees them, cannot remove them, and still has to leave another owner behind.
+    const owner = new Device(cloud.base, made);
+    await owner.sync();
+    assert.equal(owner.get("member", session.me.id).name, "Helga Helper");
+    const { id, name, username } = session.me;
+    refused(await owner.api("members", { id, name, username, role: "owner", active: false }) as Reply, 403, "site-admin");
+    refused(await owner.api("members", { id: made.me.id, name: "Olive", username: "olive", role: "admin", active: true }) as Reply, 409, "last-owner");
+
+    const { body: other } = await enter(admin);
+    await change(helper.id, { admin: false });
+    await assert.rejects(inside.sync(), /401/);
+    refused(await enter(helper), 403, "not-admin");
+    await owner.sync();
+    assert.equal(owner.get("member", id).active, false);
+    assert.equal(owner.get("team", "t1").name, "From above");
+    for (const d of [owner, judge, new Device(cloud.base, other)]) await d.sync();
+    // And back in, once they are one again.
+    await change(helper.id, { admin: true });
+    await new Device(cloud.base, (await enter(helper)).body).sync();
+    await admin.ask(`admin/accounts/${helper.id}/delete`, { body: {} });
+    await owner.sync();
+    assert.equal(owner.get("member", id).active, false);
+  });
+  await t.test("open their own competition as themselves", async () => {
+    const { body: made } = await admin.ask<Session>("comps", { body: compBody() });
+    assert.equal((await admin.ask<Session>(`admin/comps/${made.compId}/open`, { body: {} })).body.me.id, made.me.id);
   });
   await t.test("cannot lock themselves out", async () => {
     for (const body of [{ admin: false }, { status: "blocked" }, { status: "pending" }]) refused(await change(admin.id, body), 409, "yourself");

@@ -71,18 +71,10 @@ function Frame() {
 
   const nav: [string, string, number?][] = [
     ["/score", "Score"],
-    ...(access.seesAll
-      ? ([
-          ["/progress", "Progress", attention.total],
-          ["/results", "Results"],
-        ] as [string, string, number?][])
-      : []),
-    ...(access.at("admin")
-      ? ([
-          ["/setup", "Set up"],
-          ["/people", "People"],
-        ] as [string, string][])
-      : []),
+    ...(access.seesAll || access.at("head") ? ([["/progress", "Progress", attention.total]] as [string, string, number?][]) : []),
+    ...(access.seesAll ? ([["/results", "Results"]] as [string, string][]) : []),
+    ...(access.at("admin") ? ([["/setup", "Set up"]] as [string, string][]) : []),
+    ...(access.at("head") ? ([["/people", "People"]] as [string, string][]) : []),
     ...(access.at("scorer") ? ([["/print", "Print"]] as [string, string][]) : []),
     ["/safety", "Backup"],
   ];
@@ -117,10 +109,10 @@ function Frame() {
             <Route path="/score/*?">
               <ScorePages />
             </Route>
-            {access.seesAll ? <Route path="/progress" component={ProgressPage} /> : null}
+            {access.seesAll || access.at("head") ? <Route path="/progress" component={ProgressPage} /> : null}
             {access.seesAll ? <Route path="/results/:trophy?">{(p) => <ResultsPage open={p.trophy} />}</Route> : null}
             {access.at("admin") ? <Route path="/setup/*?" component={SetupPage} /> : null}
-            {access.at("admin") ? <Route path="/people" component={PeoplePage} /> : null}
+            {access.at("head") ? <Route path="/people" component={PeoplePage} /> : null}
             {access.at("scorer") ? <Route path="/print/*?" component={PrintPage} /> : null}
             <Route path="/safety" component={SafetyPage} />
             <Route>{activities.length || status.phase !== "sending" ? <Redirect to={start} replace /> : <Fetching />}</Route>
@@ -188,6 +180,13 @@ function SignInAgain() {
   const [password, setPassword] = useState("");
   const task = useTask();
   const { me, code } = client.session;
+  if (me.site) {
+    return (
+      <Notice kind="bad" action={<Link className="btn btn-small" href="~/admin">Administration</Link>}>
+        {status.message ?? "You were signed out."} Open this competition again from the Administration page. {status.waiting ? `${plural(status.waiting, "mark is", "marks are")} safe on this device.` : ""}
+      </Notice>
+    );
+  }
   return (
     <form
       className="panel stack"

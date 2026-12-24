@@ -299,7 +299,7 @@ impl Store {
             return Ok(None);
         }
         let mut scope = HashSet::new();
-        if role == Role::Judge {
+        if role.is_scoped() {
             let grants: HashSet<&str> =
                 me["activities"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             for (key, a) in self.all_of("activity")? {
@@ -554,12 +554,13 @@ impl Store {
         rows.collect()
     }
 
-    /// Latest marks captured, newest first.
-    pub fn recent(&self, limit: usize) -> Result<Vec<Value>> {
+    /// Latest marks captured, newest first. With `scope`, only those for these activities.
+    pub fn recent(&self, limit: usize, scope: Option<&HashSet<String>>) -> Result<Vec<Value>> {
         let mut q = self.db.prepare_cached(
-            "SELECT * FROM events WHERE entity IN ('score', 'sheet', 'match', 'penalty') ORDER BY seq DESC LIMIT ?1",
+            "SELECT * FROM events WHERE entity IN ('score', 'sheet', 'match', 'penalty')
+             AND (?1 IS NULL OR substr(key, 1, instr(key, '/') - 1) IN (SELECT value FROM json_each(?1))) ORDER BY seq DESC LIMIT ?2",
         )?;
-        let rows = q.query_map([limit as i64], to_entry)?;
+        let rows = q.query_map(params![scope.map(|s| json!(s).to_string()), limit as i64], to_entry)?;
         rows.collect()
     }
 

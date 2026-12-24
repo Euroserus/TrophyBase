@@ -16,6 +16,8 @@ export interface Env {
   ACCOUNTS: DurableObjectNamespace<Accounts>;
   /** Makes whoever enters it an administrator. Without it nobody can be the first one. */
   SETUP_KEY?: string;
+  /** Addresses of the main administrators. Only they can make others administrators. */
+  ADMIN_EMAILS?: string;
   /** Both or neither: without them only email and password are offered. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

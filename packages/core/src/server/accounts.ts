@@ -79,19 +79,6 @@ export interface Pairing {
 /** What to count a try against, and how many are free before waiting starts. */
 export type Bucket = readonly [who: string, free: number];
 
-export const publicAccount = (a: AccountRow): Account => ({
-  id: a.id,
-  name: a.name,
-  email: a.email,
-  about: a.about,
-  status: a.status,
-  admin: !!a.admin,
-  verified: !!a.verified,
-  hasPassword: !!a.pass,
-  hasGoogle: !!a.google,
-  createdAt: a.created,
-});
-
 export const called = (a: AccountRow) => `${a.name} (${a.email})`;
 
 /**
@@ -101,11 +88,44 @@ export const called = (a: AccountRow) => `${a.name} (${a.email})`;
 export class AccountStore {
   private readonly sql: Sql;
   readonly now: () => number;
+  /** Addresses that are always administrators here, and alone decide who else is one. */
+  private readonly named: ReadonlySet<string>;
 
-  constructor(sql: Sql, now: () => number = Date.now) {
+  constructor(sql: Sql, now: () => number = Date.now, named: Iterable<string> = []) {
     this.sql = sql;
     this.now = now;
+    this.named = new Set(named);
     for (const statement of SCHEMA) sql.all(statement);
+  }
+
+  /** An address alone proves nothing: it has to be confirmed, or its account made admin with the setup key. */
+  permanent(a: AccountRow): boolean {
+    return this.named.has(a.email) && !!(a.verified || a.admin);
+  }
+
+  appoints(a: AccountRow): boolean {
+    return !!a.admin && (!this.named.size || this.permanent(a));
+  }
+
+  private ranked(a: AccountRow | null): AccountRow | null {
+    return a && this.permanent(a) ? { ...a, status: "approved", admin: 1 } : a;
+  }
+
+  show(a: AccountRow): Account {
+    return {
+      id: a.id,
+      name: a.name,
+      email: a.email,
+      about: a.about,
+      status: a.status,
+      admin: !!a.admin,
+      appoints: this.appoints(a),
+      permanent: this.permanent(a),
+      verified: !!a.verified,
+      hasPassword: !!a.pass,
+      hasGoogle: !!a.google,
+      createdAt: a.created,
+    };
   }
 
   private one<T = AccountRow>(query: string, ...params: (string | number | null)[]): T | null {
@@ -113,19 +133,19 @@ export class AccountStore {
   }
 
   get(id: Id): AccountRow | null {
-    return this.one(`SELECT * FROM accounts WHERE id = ?`, id);
+    return this.ranked(this.one(`SELECT * FROM accounts WHERE id = ?`, id));
   }
 
   byEmail(email: string): AccountRow | null {
-    return this.one(`SELECT * FROM accounts WHERE email = ?`, email);
+    return this.ranked(this.one(`SELECT * FROM accounts WHERE email = ?`, email));
   }
 
   byGoogle(sub: string): AccountRow | null {
-    return this.one(`SELECT * FROM accounts WHERE google = ?`, sub);
+    return this.ranked(this.one(`SELECT * FROM accounts WHERE google = ?`, sub));
   }
 
   all(): AccountRow[] {
-    return this.sql.all(`SELECT * FROM accounts ORDER BY created DESC`) as unknown as AccountRow[];
+    return (this.sql.all(`SELECT * FROM accounts ORDER BY created DESC`) as unknown as AccountRow[]).map((a) => this.ranked(a)!);
   }
 
   /** Null when the address is taken. */
@@ -249,7 +269,7 @@ export class AccountStore {
     for (const table of ["sessions", "links", "pairings"]) this.sql.all(`DELETE FROM ${table} WHERE expires <= ?`, now);
     this.sql.all(`DELETE FROM attempts WHERE at < ?`, now - DAY);
     const stale = this.sql.all(`SELECT id FROM accounts WHERE status = 'pending' AND approved IS NULL AND created <= ?`, now - PENDING_LIFE);
-    for (const { id } of stale as { id: Id }[]) if (!busy.has(id)) this.remove(id);
+    for (const { id } of stale as { id: Id }[]) if (!busy.has(id) && this.get(id)?.status === "pending") this.remove(id);
   }
 
   /**

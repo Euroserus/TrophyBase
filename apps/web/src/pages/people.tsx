@@ -1,4 +1,4 @@
-import { manageableRoles, MIN_PASSWORD, ROLE_LABELS, type CompState, type Id, type Member, type MemberRequest, type MemberResponse, type Role, type WithId } from "@trophybase/core";
+import { beyondHead, isScoped, manageableRoles, MIN_PASSWORD, ROLE_LABELS, type CompState, type Id, type Member, type MemberRequest, type MemberResponse, type Role, type WithId } from "@trophybase/core";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { plural } from "../lib/format.ts";
@@ -8,7 +8,8 @@ import { Button, Check, Dialog, Empty, Field, Input, Notice, PageHead, Problem, 
 import { badgeLink } from "./join.tsx";
 
 const assignment = (state: CompState, m: Member): string => {
-  if (m.role !== "judge") return ROLE_LABELS[m.role].can;
+  if (m.site) return "Administrator of the website, with an owner's rights";
+  if (!isScoped(m.role)) return ROLE_LABELS[m.role].can;
   const list = m.activities ?? [];
   if (list.includes("*")) return "Every activity";
   const names = list.map((x) => (x.startsWith("s:") ? state.sections.find((s) => `s:${s.id}` === x)?.name : state.activities.find((a) => a.id === x)?.name)).filter(Boolean);
@@ -42,6 +43,8 @@ export function PeoplePage() {
   const people = state.members.filter((m) => m.active);
   const former = state.members.filter((m) => !m.active);
   const manageable = manageableRoles(access.me.role);
+  /** Whoever holds a badge can mark everything that judge may, so a department head needs a say in all of it. */
+  const mayBadge = (m: Member) => !beyondHead(access.me, access.scope, m.activities).length;
   const makeBadges = (list: WithId<Member>[]) =>
     task.run(async () => {
       const reachable = await phoneAddresses(client.session.compId);
@@ -56,10 +59,10 @@ export function PeoplePage() {
       setChosen(null);
     });
   const row = (m: WithId<Member>) => {
-    const mayEdit = manageable.includes(m.role);
+    const mayEdit = manageable.includes(m.role) && !m.site;
     return (
       <li key={m.id} className="row">
-        {chosen && mayEdit ? (
+        {chosen && mayEdit && mayBadge(m) ? (
           <span className="pick">
             <Check
               label={<span hidden>{m.name}</span>}
@@ -79,10 +82,11 @@ export function PeoplePage() {
               {m.name} {m.id === access.me.id ? <span className="soft">(you)</span> : null}
             </strong>
             <span>
-              {m.username} · {assignment(state, m)}
+              {m.site ? "" : `${m.username} · `}
+              {assignment(state, m)}
             </span>
           </span>
-          <span className="tag">{ROLE_LABELS[m.role].name}</span>
+          <span className="tag">{m.site ? "Website" : ROLE_LABELS[m.role].name}</span>
         </button>
       </li>
     );
@@ -102,10 +106,10 @@ export function PeoplePage() {
             </>
           ) : (
             <>
-              <Button onClick={() => setChosen(new Set(people.filter((m) => m.role === "judge" && manageable.includes("judge")).map((m) => m.id)))}>QR badges</Button>
+              <Button onClick={() => setChosen(new Set(people.filter((m) => m.role === "judge" && mayBadge(m)).map((m) => m.id)))}>QR badges</Button>
               <Button onClick={() => setSeveral(true)}>Add several</Button>
               <Button kind="main" onClick={() => setEditing("new")}>
-                Add a person
+                {access.at("admin") ? "Add a person" : "Add a judge"}
               </Button>
             </>
           )
@@ -147,6 +151,7 @@ function PersonDialog({ person, onClose, onBadge }: { person: WithId<Member> | n
   const [named, setNamed] = useState(!!person);
   const [password, setPassword] = useState("");
   const task = useTask();
+  const elsewhere = beyondHead(access.me, access.scope, person?.activities).length > 0;
   const set = (c: Partial<Member>) => setForm({ ...form, ...c });
   const save = (change: Partial<MemberRequest> = {}) =>
     task
@@ -162,19 +167,20 @@ function PersonDialog({ person, onClose, onBadge }: { person: WithId<Member> | n
       onClose={onClose}
       actions={
         <>
-          {person && person.id !== access.me.id ? (
+          {person && person.id !== access.me.id && !elsewhere ? (
             <Button kind={person.active ? "danger" : "plain"} disabled={task.busy} onClick={() => void save({ active: !person.active })}>
               {person.active ? "Remove access" : "Give access again"}
             </Button>
           ) : null}
-          {person?.active ? <Button onClick={() => onBadge(person)}>New QR badge</Button> : null}
+          {person?.active && !elsewhere ? <Button onClick={() => onBadge(person)}>New QR badge</Button> : null}
           <Button kind="main" disabled={task.busy || !form.name.trim() || !form.username || (!!password && password.length < MIN_PASSWORD)} onClick={() => void save()}>
             Save
           </Button>
         </>
       }
     >
-      <div className="cols">
+      {elsewhere ? <Notice>{person!.name} also marks for another department, so only an admin can change their name or how they sign in.</Notice> : null}
+      <div className="cols" hidden={elsewhere}>
         <Field label="Name">
           <Input autoFocus value={form.name} onChange={(e) => set({ name: e.target.value, ...(named ? {} : { username: suggest(e.target.value) }) })} />
         </Field>
@@ -195,32 +201,35 @@ function PersonDialog({ person, onClose, onBadge }: { person: WithId<Member> | n
         </Field>
       </div>
       <p className="soft">{ROLE_LABELS[form.role].can}.</p>
-      {form.role === "judge" ? <Assign value={form.activities ?? []} onChange={(activities) => set({ activities })} /> : null}
+      {isScoped(form.role) ? <Assign label={form.role === "head" ? "In charge of" : "May mark"} value={form.activities ?? []} onChange={(activities) => set({ activities })} /> : null}
       <Problem>{task.error}</Problem>
     </Dialog>
   );
 }
 
-function Assign({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+/** A department head is only offered what is theirs to give. The rest of what somebody marks stays as it is. */
+function Assign({ label = "May mark", value, onChange }: { label?: string; value: string[]; onChange: (v: string[]) => void }) {
   const state = useComp();
+  const access = useAccess();
+  const mayGive = (grant: string) => !beyondHead(access.me, access.scope, [grant]).length;
   const has = new Set(value);
   const toggle = (k: string, on: boolean) => onChange(on ? [...value, k] : value.filter((x) => x !== k));
   const all = has.has("*");
   const groups = [...state.sections, null];
   return (
     <div className="stack-s">
-      <strong>May mark</strong>
-      <Check label="Every activity" checked={all} onChange={(on) => onChange(on ? ["*"] : [])} />
+      <strong>{label}</strong>
+      <Check label="Every activity" disabled={!mayGive("*")} checked={all} onChange={(on) => onChange(on ? ["*"] : [])} />
       {!all
         ? groups.map((s) => {
-            const items = state.activities.filter((a) => (s ? a.sectionId === s.id : !state.sections.some((x) => x.id === a.sectionId)));
+            const items = state.activities.filter((a) => mayGive(a.id) && (s ? a.sectionId === s.id : !state.sections.some((x) => x.id === a.sectionId)));
             if (!items.length) return null;
             const whole = !!s && has.has(`s:${s.id}`);
             return (
               <details key={s?.id ?? "none"} open={whole || items.some((a) => has.has(a.id))}>
                 <summary>{s?.name ?? "Other activities"}</summary>
                 <div className="checks">
-                  {s ? <Check label={<strong>All of {s.name}</strong>} checked={whole} onChange={(on) => toggle(`s:${s.id}`, on)} /> : null}
+                  {s && mayGive(`s:${s.id}`) ? <Check label={<strong>All of {s.name}</strong>} checked={whole} onChange={(on) => toggle(`s:${s.id}`, on)} /> : null}
                   {!whole ? items.map((a) => <Check key={a.id} label={`${a.number}. ${a.name}`} checked={has.has(a.id)} onChange={(on) => toggle(a.id, on)} />) : null}
                 </div>
               </details>
@@ -234,8 +243,9 @@ function Assign({ value, onChange }: { value: string[]; onChange: (v: string[]) 
 function SeveralDialog({ onClose }: { onClose: () => void }) {
   const state = useComp();
   const client = useClient();
+  const { me } = useAccess();
   const [text, setText] = useState("");
-  const [activities, setActivities] = useState<string[]>(["*"]);
+  const [activities, setActivities] = useState<string[]>(me.role === "head" ? (me.activities ?? []) : ["*"]);
   const [progress, setProgress] = useState(0);
   const task = useTask();
   const names = [...new Set(text.split(/[\r\n,;]+/).map((n) => n.trim()).filter(Boolean))];
@@ -284,7 +294,7 @@ function BadgesDialog({ badges, addresses, onClose }: { badges: Badge[]; address
           <div>
             <h2>{b.member.name}</h2>
             <p>{ROLE_LABELS[b.member.role].name}</p>
-            {b.member.role === "judge" ? <p className="small">{assignment(state, b.member)}</p> : null}
+            {isScoped(b.member.role) ? <p className="small">{assignment(state, b.member)}</p> : null}
             <p className="small">{state.settings.name}. Scan with your phone's camera to sign in.</p>
           </div>
         </div>

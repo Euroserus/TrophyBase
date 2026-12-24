@@ -1,5 +1,5 @@
 import { randomId } from "../hlc.ts";
-import { atLeast, manageableRoles, SECRET_ENTITIES } from "../permissions.ts";
+import { atLeast, beyondHead, canRead, isScoped, manageableRoles, SECRET_ENTITIES } from "../permissions.ts";
 import {
   CODE_PATTERN,
   MIN_PASSWORD,
@@ -22,7 +22,7 @@ import { CONFIG_ENTITIES, ROLES } from "../types.ts";
 import type { Cred, Entity, Id, Member, PublishedResults, Role } from "../types.ts";
 import { bearer, HttpError, json, readBody } from "./http.ts";
 import { checkPassword, hashPassword, hex, sameText, sha256 } from "./secrets.ts";
-import type { CompStore } from "./store.ts";
+import type { Access, CompStore } from "./store.ts";
 
 const WRONG_LOGIN = () => new HttpError(401, "wrong-login", "That name and password do not match.");
 const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -80,6 +80,27 @@ export async function openAsOwner(store: CompStore, owner: Id, account: Id): Pro
   return store.access(owner)?.me.role === "owner" ? startSession(store, owner, "Opened from the account page", account) : null;
 }
 
+const siteMember = (account: Id): Id => `site${account}`;
+
+/**
+ * A session for an administrator of the website, who may do what an owner may. They show up among the
+ * people under their own name, so that everybody can see who changed what.
+ */
+export async function openAsSiteAdmin(store: CompStore, account: { id: Id; name: string }): Promise<Session> {
+  const id = siteMember(account.id);
+  const member: Member = { name: account.name, username: `site-${account.id.slice(0, 12)}`, role: "owner", active: true, site: true };
+  if (JSON.stringify(store.doc<Member>("member", id)?.data) !== JSON.stringify(member)) store.write("member", id, member, id);
+  return startSession(store, id, "Opened by a website administrator", account.id);
+}
+
+/** They are no administrator of the website any more. What they did here stays. */
+export function dismissSiteAdmin(store: CompStore, account: Id): void {
+  const id = siteMember(account);
+  const member = store.doc<Member>("member", id)?.data;
+  if (member?.active) store.write("member", id, { ...member, active: false }, id);
+  store.endSessionsOf(id, id);
+}
+
 async function startSession(store: CompStore, memberId: string, label: string, account?: Id): Promise<Session> {
   const token = newToken();
   store.addSession(await sha256(token), memberId, label, account);
@@ -125,7 +146,7 @@ async function login(store: CompStore, r: LoginRequest): Promise<Session> {
   throw WRONG_LOGIN();
 }
 
-async function saveMember(store: CompStore, by: { id: string; role: Role }, r: MemberRequest): Promise<MemberResponse> {
+async function saveMember(store: CompStore, { me: by, scope }: Access, r: MemberRequest): Promise<MemberResponse> {
   const username = String(r.username ?? "").trim().toLowerCase();
   const name = String(r.name ?? "").trim();
   if (!name) throw new HttpError(400, "bad-name", "Enter a name.");
@@ -136,15 +157,24 @@ async function saveMember(store: CompStore, by: { id: string; role: Role }, r: M
   const allowed = manageableRoles(by.role);
   const existing = r.id ? store.doc<Member>("member", r.id)?.data : null;
   if (r.id && !existing) throw new HttpError(404, "no-member", "That person no longer exists.");
+  if (existing?.site) throw new HttpError(403, "site-admin", "This is an administrator of the website. Only the website can remove them.");
   if (!allowed.includes(r.role) || (existing && !allowed.includes(existing.role))) {
-    throw new HttpError(403, "not-allowed", "Only an owner can change owners and admins.");
+    throw new HttpError(403, "not-allowed", by.role === "head" ? "A department head can only change judges." : "Only an owner can change owners and admins.");
+  }
+  const given = (Array.isArray(r.activities) ? r.activities : []).map(String);
+  const elsewhere = beyondHead(by, scope, existing?.activities);
+  if (JSON.stringify(beyondHead(by, scope, given).sort()) !== JSON.stringify([...elsewhere].sort())) {
+    throw new HttpError(403, "not-your-department", "You can only assign judges to your own departments.");
+  }
+  if (elsewhere.length && (r.password != null || r.badge || name !== existing!.name || username !== existing!.username || (r.active !== false) !== existing!.active)) {
+    throw new HttpError(403, "not-your-department", "This judge also marks for another department, so only an admin can change more than your own activities.");
   }
   const others = store.docsOf<Member>("member").filter((d) => d.key !== r.id && d.data);
   if (others.some((d) => d.data!.active && d.data!.username === username)) {
     throw new HttpError(409, "username-taken", `The username "${username}" is already in use.`);
   }
   if (existing?.role === "owner" && (r.role !== "owner" || !r.active)) {
-    if (!others.some((d) => d.data!.active && d.data!.role === "owner")) {
+    if (!others.some((d) => d.data!.active && d.data!.role === "owner" && !d.data!.site)) {
       throw new HttpError(409, "last-owner", "Make somebody else an owner first.");
     }
   }
@@ -158,7 +188,7 @@ async function saveMember(store: CompStore, by: { id: string; role: Role }, r: M
     username,
     role: r.role,
     active: r.active !== false,
-    ...(r.role === "judge" ? { activities: (r.activities ?? []).map(String) } : {}),
+    ...(isScoped(r.role) ? { activities: given } : {}),
   };
   if (JSON.stringify(member) !== JSON.stringify(existing)) store.write("member", id, member, by.id);
   if (secret || badgeHash) {
@@ -225,13 +255,19 @@ export async function handleComp(
     }
     case "GET history": {
       const entity = url.searchParams.get("entity") as Entity;
-      need(entity === "member" ? "admin" : "scorer");
+      const key = url.searchParams.get("key") ?? "";
+      need(entity === "member" ? "admin" : "head");
       if (SECRET_ENTITIES.includes(entity)) throw new HttpError(403, "not-allowed", "Not allowed.");
-      return json(store.history(entity, url.searchParams.get("key") ?? ""));
+      if (!canRead(me, access.scope, access.settings.judgesSeeResults, entity, key)) {
+        throw new HttpError(403, "not-allowed", "This belongs to another department.");
+      }
+      return json(store.history(entity, key));
     }
-    case "GET recent":
-      need("scorer");
-      return json(store.recent(Math.min(500, Number(url.searchParams.get("limit")) || 100)));
+    case "GET recent": {
+      need("head");
+      const all = !isScoped(me.role) || access.settings.judgesSeeResults;
+      return json(store.recent(Math.min(500, Number(url.searchParams.get("limit")) || 100), all ? undefined : access.scope));
+    }
     case "GET quarantine":
       need("admin");
       return json(store.quarantined());
@@ -245,12 +281,13 @@ export async function handleComp(
       return json({ ok: true });
     }
     case "POST members": {
-      need("admin");
-      const answer = await saveMember(store, me, await readBody<MemberRequest>(request));
+      need("head");
+      const answer = await saveMember(store, access, await readBody<MemberRequest>(request));
       changed();
       return json(answer);
     }
     case "POST password": {
+      if (me.site) throw new HttpError(403, "site-admin", "You came in with your account on the website, so you have no password here.");
       const r = await readBody<{ password: string }>(request);
       checkNewPassword(r.password);
       const secret = await hashPassword(r.password);

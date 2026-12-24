@@ -58,7 +58,7 @@ export function SafetyPage() {
       {refused ? <Refused /> : null}
       {access.at("judge") && location.protocol === "https:" ? <HandOver /> : null}
 
-      {access.at("scorer") ? (
+      {access.at("head") ? (
         <section className="panel stack">
           <h2>Marks from another device</h2>
           <p className="soft">If a phone cannot connect at all, its owner can save their marks to a file. Load it here; each mark keeps the name of the judge who gave it.</p>
@@ -107,9 +107,9 @@ export function SafetyPage() {
       <section className="panel stack">
         <h2>Your sign-in</h2>
         <p>
-          Signed in as {client.me.name} ({client.me.username}).
+          Signed in as {client.me.name} ({client.me.site ? "administrator of the website" : client.me.username}).
         </p>
-        <ChangePassword />
+        {client.me.site ? null : <ChangePassword />}
         <details>
           <summary>If marks seem to be missing from the server</summary>
           <div className="stack-s" style={{ marginTop: ".5rem" }}>

@@ -249,7 +249,7 @@ function HowItWorks() {
           <article className="lp-step lp-step-badge">
             <div>
               <h4>Add the teams, then the people</h4>
-              <p>Paste the team list from your spreadsheet. Then add your helpers. Judges are given only the activities they mark. Scorers can fill in any sheet, and viewers can look but not change anything.</p>
+              <p>Paste the team list from your spreadsheet. Then add your helpers. Judges are given only the activities they mark. Department heads look after the judges and marks of their own section. Scorers can fill in any sheet, and viewers can look but not change anything.</p>
               <p>Each person gets a username and a password, or a QR badge you print. Scanning the badge with a phone's camera signs them in, with nothing to type.</p>
             </div>
             <Shot name="badge" alt="A judge's badge: a QR code next to the name Sam Bosun, the word Judge, and the activities they mark." />
@@ -609,7 +609,7 @@ function Questions() {
           </details>
           <details>
             <summary>Who can see the marks?</summary>
-            <p>Owners, admins, scorers and viewers see everything. Judges see only the activities they mark, unless you allow more. The public sees nothing until you publish, and then only the standings you choose.</p>
+            <p>Owners, admins, scorers and viewers see everything. Department heads see only their own departments, and judges only the activities they mark, unless you allow more. The administrators of this website can open any competition on it, and are then listed among its people. The public sees nothing until you publish, and then only the standings you choose.</p>
             <p>Marks of an online competition are kept on our website's server, at Cloudflare. If you use only the app, they stay on your PC, the phones you connect and your backups.</p>
           </details>
           <details>

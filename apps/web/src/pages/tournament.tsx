@@ -31,12 +31,12 @@ export function TournamentPage({ activity, result, blocked }: { activity: WithId
         <Tabs label="View" value={view} onChange={setView} options={[["matches", "Matches"], ["table", "Standings"]]} />
         <span className="row">
           {mine.length ? <span className="soft">{left ? `${plural(left, "match", "matches")} to play` : "All played"}</span> : null}
-          {access.at("scorer") && !blocked ? <Button onClick={() => setDrawing(true)}>{mine.length ? "Change the draw" : "Make the draw"}</Button> : null}
+          {access.runs(activity.id) && !blocked ? <Button onClick={() => setDrawing(true)}>{mine.length ? "Change the draw" : "Make the draw"}</Button> : null}
         </span>
       </div>
       {!mine.length ? (
         <Empty title="No matches yet">
-          <p>{access.at("scorer") ? "Make the draw to split the teams into pools and create every match." : "The scorers have not made the draw yet."}</p>
+          <p>{access.runs(activity.id) ? "Make the draw to split the teams into pools and create every match." : "The scorers have not made the draw yet."}</p>
         </Empty>
       ) : view === "matches" ? (
         <Matches activity={activity} matches={mine} teams={teams} blocked={blocked} />

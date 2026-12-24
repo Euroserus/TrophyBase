@@ -2,7 +2,7 @@ import { MIN_ACCOUNT_PASSWORD, safePath } from "../account.ts";
 import type { AccountState, AccountStatus, AdminAccount, AdminComp, DevicePoll, DeviceStart, OnlineComp } from "../account.ts";
 import type { Session } from "../protocol.ts";
 import type { Cred, Id } from "../types.ts";
-import { called, MINUTE, PAIRING_LIFE, publicAccount, SESSION_LIFE } from "./accounts.ts";
+import { called, MINUTE, PAIRING_LIFE, SESSION_LIFE } from "./accounts.ts";
 import type { AccountRow, AccountStore, Bucket } from "./accounts.ts";
 import { googlePerson, googleUrl, newFlow, packFlow, unpackFlow } from "./google.ts";
 import type { GoogleConfig } from "./google.ts";
@@ -32,8 +32,13 @@ export interface AccountServices {
     counts(): Promise<Record<Id, number>>;
     /** As the owner who put it here. Null when that person is no owner there any more, or not yet. */
     open(id: Id, account: Id): Promise<Session | null>;
+    /** For an administrator, with an owner's rights. Null when there is no such competition. */
+    enter(id: Id, admin: { id: Id; name: string }): Promise<Session | null>;
     remove(id: Id): Promise<void>;
-    /** Work off what the store owes: end the sessions that `open` made for these accounts. */
+    /**
+     * Work off what the store owes: end the sessions that `open` and `enter` made for these accounts, and
+     * put out of every competition whoever is no administrator any more.
+     */
     settle(): Promise<void>;
   };
 }
@@ -216,7 +221,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     return r;
   };
   const state = (account: AccountRow | null): Response =>
-    answer({ account: account && publicAccount(account), methods: { google: !!s.google, mail: !!s.mail } } satisfies AccountState);
+    answer({ account: account && store.show(account), methods: { google: !!s.google, mail: !!s.mail } } satisfies AccountState);
   const goTo = (path: string): Response => {
     const headers = new Headers({ location: path, "cache-control": "no-store" });
     for (const c of cookies) headers.append("set-cookie", c);
@@ -545,7 +550,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       if (!account) throw noAccount();
       return account;
     };
-    const view = (a: AccountRow, comps: Record<Id, number>): AdminAccount => ({ ...publicAccount(a), lastSeen: a.seen, comps: comps[a.id] ?? 0 });
+    const view = (a: AccountRow, comps: Record<Id, number>): AdminAccount => ({ ...store.show(a), lastSeen: a.seen, comps: comps[a.id] ?? 0 });
 
     if (what === "log" && !post) return store.log();
     if (what === "accounts" && !post && !id) {
@@ -561,14 +566,17 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     if (!post || !id) throw new HttpError(404, "not-found", "Nothing here.");
 
     if (what === "accounts" && !verb) {
-      const changed = update(needAdmin(), target());
-      if (changed.status === "blocked") await leaveComps();
+      const by = needAdmin();
+      const before = target();
+      const changed = update(by, before);
+      if (changed.status === "blocked" || (before.admin && !changed.admin)) await leaveComps();
       return view(changed, await s.comps.counts());
     }
     if (what === "accounts" && verb === "reset-link") {
       const [token, hash] = await freshToken();
       const by = needAdmin();
       const account = target();
+      checkRank(by, account);
       if (account.status === "blocked") throw new HttpError(409, "blocked", "This account is blocked. Unblock it first.");
       const expiresAt = store.addLink(hash, "reset", account.id, by.id);
       store.note(by, `made a password link for ${called(account)}`);
@@ -578,14 +586,16 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       const by = needAdmin();
       const account = target();
       if (account.id === by.id) throw new HttpError(409, "yourself", "You cannot delete your own account. Ask another administrator.");
+      checkRank(by, account);
       store.remove(account.id);
       store.note(by, `deleted the account of ${called(account)}`);
       await leaveComps();
       return { ok: true };
     }
-    if (what === "comps" && verb === "delete") {
+    if (what === "comps" && (verb === "open" || verb === "delete")) {
       const comp = (await s.comps.list()).find((c) => c.id === id);
       if (!comp) throw new HttpError(404, "no-comp", "That competition is not here.");
+      if (verb === "open") return enter(comp);
       if (String(body.code ?? "").trim().toUpperCase() !== comp.code) {
         throw new HttpError(400, "wrong-code", "That is not the code of this competition.");
       }
@@ -598,11 +608,37 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     throw new HttpError(404, "not-found", "Nothing here.");
   }
 
+  async function enter(comp: OnlineComp & { account: Id | null }): Promise<Session> {
+    const by = needAdmin();
+    store.note(by, `opened the competition ${comp.name} (${comp.code})`);
+    // In their own competitions they are the owner they always were.
+    const own = comp.account === by.id ? await s.comps.open(comp.id, by.id) : null;
+    const session = own ?? (await s.comps.enter(comp.id, by));
+    if (!session) throw new HttpError(404, "no-comp", "That competition is not here.");
+    // They may have lost the right while the competition was answering. Then this must not remain.
+    if (!me()?.admin) {
+      store.oweSignOut(by.id);
+      await leaveComps();
+      needAdmin();
+      throw signedOut();
+    }
+    return session;
+  }
+
+  /** Whoever may not appoint administrators cannot put them out either, nor get into their accounts. */
+  function checkRank(by: AccountRow, account: AccountRow): void {
+    if (account.id === by.id) return;
+    if (store.permanent(account)) throw new HttpError(403, "permanent", "This administrator is set by the server itself, and cannot be changed here.");
+    if (account.admin && !store.appoints(by)) throw new HttpError(403, "not-appointer", "Only the main administrator can change other administrators.");
+  }
+
   function update(by: AccountRow, account: AccountRow): AccountRow {
     const { status = account.status, admin } = body as { status?: AccountStatus; admin?: boolean };
     if (!["pending", "approved", "blocked"].includes(status) || (admin !== undefined && typeof admin !== "boolean")) {
       throw new HttpError(400, "bad-change", "That change could not be read.");
     }
+    checkRank(by, account);
+    if (admin && !account.admin && !store.appoints(by)) throw new HttpError(403, "not-appointer", "Only the main administrator can make somebody an administrator.");
     if (admin && status !== "approved") throw new HttpError(409, "not-approved", "Approve the account first. Only approved accounts can be administrators.");
     // Losing approval takes the administrator's rights along.
     const rights = status === "approved" && (admin ?? !!account.admin);

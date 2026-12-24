@@ -43,6 +43,8 @@ The first time, a browser opens to sign in to Cloudflare. This sign-in is kept a
 
 Putting a competition on the website needs an account that an administrator approved ([how accounts work](docs/accounts.md)). Judges and the desktop app on its own never need one. To become the first administrator, sign up on `/account` and enter the **setup key** that the deployment prints (also in `local/cloudflare/setup-key.txt`). Then approve the others on `/admin`. Keep the key safe: whoever has it can become an administrator.
 
+To decide who the main administrators are, put their email addresses in `local/cloudflare/admins.txt` before you deploy. They only have to sign in with Google (or enter the setup key once), nobody can remove them, and only they can make others administrators.
+
 Optional:
 
 - **Google sign-in.** In the [Google console](https://console.cloud.google.com/auth/clients), make an OAuth client of the type "Web application" with the redirect address `https://trophybase.org/api/account/google/callback`. Save the JSON file it offers as `local/cloudflare/google.json` and deploy again.

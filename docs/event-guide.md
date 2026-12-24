@@ -16,7 +16,7 @@ You can move between these later. A competition started on the PC can be copied 
 1. **Create the competition** from a template, an old Access file (desktop app on Windows with Microsoft Office), or pasted mark sheets.
 2. **Check every activity**: the marks, and how places become points. In the Kon-Tiki Fringe template the percentages for the overall trophies are a starting point and need your decision.
 3. **Paste the team list** from your spreadsheet.
-4. **Add your people.** Give judges only the activities they mark. Make somebody else an owner too, so one lost password does not lock you out.
+4. **Add your people.** Give judges only the activities they mark. For a big event, make somebody **department head** of each section: they add their own judges, and check and correct the marks of that section only. Make somebody else an owner too, so one lost password does not lock you out.
 5. **Print QR badges.** Making a badge again cancels the old one.
 6. **Ask judges to sign in while they still have signal**, on the website, and add it to their home screen. From then on it opens with no signal.
 7. **Print blank judge sheets** (Print → Judge mark sheets). Paper is still the best plan C.

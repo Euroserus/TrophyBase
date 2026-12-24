@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Id, Session } from "@trophybase/core";
-import { AccountStore, errorResponse, handleAccount, HttpError, mayCreate } from "@trophybase/core/server";
+import { AccountStore, errorResponse, handleAccount, HttpError, mayCreate, normalEmail } from "@trophybase/core/server";
 import type { AccountServices } from "@trophybase/core/server";
 import { durableSql } from "./competition.ts";
 import { competition, registry } from "./index.ts";
@@ -17,7 +17,8 @@ export class Accounts extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.store = new AccountStore(durableSql(ctx.storage));
+    const named = (env.ADMIN_EMAILS ?? "").split(/[\s,;]+/).flatMap((e) => normalEmail(e) ?? []);
+    this.store = new AccountStore(durableSql(ctx.storage), Date.now, named);
     void ctx.blockConcurrencyWhile(async () => {
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + SWEEP);
     });
@@ -33,10 +34,12 @@ export class Accounts extends DurableObject<Env> {
   private async settle(): Promise<void> {
     for (const owed of this.store.owed()) {
       try {
-        const comps = await registry(this.env).comps(owed.account);
+        const own = (await registry(this.env).comps(owed.account)).map((c) => c.id);
+        const visited = (await registry(this.env).visits()).filter((v) => v.account === owed.account).map((v) => v.comp);
+        const comps = [...new Set([...own, ...visited])];
         let failed: PromiseRejectedResult | undefined;
         for (let i = 0; i < comps.length; i += AT_ONCE) {
-          const some = comps.slice(i, i + AT_ONCE).map((c) => competition(this.env, c.id).endSessionsOfAccount(owed.account, owed.before));
+          const some = comps.slice(i, i + AT_ONCE).map((id) => competition(this.env, id).endSessionsOfAccount(owed.account, owed.before));
           failed ??= (await Promise.allSettled(some)).find((r) => r.status === "rejected");
         }
         if (failed) throw failed.reason;
@@ -47,6 +50,17 @@ export class Accounts extends DurableObject<Env> {
         console.error("Could not end every session of an account, trying again later:", e);
         await this.ctx.storage.setAlarm(Date.now() + RETRY);
       }
+    }
+    try {
+      const former = (id: Id) => !this.store.get(id)?.admin;
+      for (const { account, comp } of await registry(this.env).visits()) {
+        if (!former(account)) continue;
+        // Kept while the competition is gone: a PC may bring it back, with them in it.
+        if ((await competition(this.env, comp).dismissSiteAdmin(account)) && former(account)) await registry(this.env).endVisit(account, comp);
+      }
+    } catch (e) {
+      console.error("Could not put a former administrator out of every competition, trying again later:", e);
+      await this.ctx.storage.setAlarm(Date.now() + RETRY);
     }
   }
 
@@ -103,6 +117,10 @@ export class Accounts extends DurableObject<Env> {
         open: async (id, account) => {
           const owner = await registry(env).ownerOf(id);
           return owner ? ((await competition(env, id).openAsOwner(owner, account)) as Session | null) : null;
+        },
+        enter: async (id, { id: account, name }) => {
+          await registry(env).visit(account, id); // first, so that they can always be found again
+          return (await competition(env, id).openAsSiteAdmin({ id: account, name })) as Session | null;
         },
         remove: async (id) => {
           // In this order: if it breaks off, the code is still listed and it can be done again.

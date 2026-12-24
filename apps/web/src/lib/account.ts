@@ -92,6 +92,11 @@ export async function openOnline(comp: OnlineComp): Promise<SavedSession> {
   }
 }
 
+/** For administrators of the website: into any competition there, with an owner's rights. */
+export async function openAsAdmin(id: string): Promise<SavedSession> {
+  return saveSession(await accountCall<Session>(`admin/comps/${encodeURIComponent(id)}/open`, {}));
+}
+
 /** Something to show from the server, asked for once and again on `reload`. */
 export function useLoad<T>(path: string | null): { data: T | null; error: string | null; reload: () => void } {
   const [data, setData] = useState<T | null>(null);
