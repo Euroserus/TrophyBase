@@ -49,7 +49,7 @@ export function JoinPage({ code: given }: { code?: string }) {
 
   return (
     <main className="page page-narrow">
-      <Link href="/">← Start</Link>
+      <Link href="/app">← Start</Link>
       <div className="stack-s">
         <h1>{comp ?? "Sign in"}</h1>
         <p className="soft">Competition code {code}</p>

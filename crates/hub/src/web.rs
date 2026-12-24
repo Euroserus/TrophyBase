@@ -39,9 +39,16 @@ pub async fn serve(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMa
         // phone on the venue Wi-Fi that wanders out of range and reopens the page.
         "private, max-age=43200"
     };
+    // Tells the page at once, even offline later, that this is a scoring PC and not the website.
+    let body = if name == "index.html" {
+        let page = String::from_utf8_lossy(&file.data);
+        Body::from(page.replacen("</head>", "<meta name=\"tb-server\" content=\"hub\"></head>", 1))
+    } else {
+        Body::from(file.data.into_owned())
+    };
     Response::builder()
         .header(header::CONTENT_TYPE, mime_guess::from_path(name).first_or_octet_stream().as_ref())
         .header(header::CACHE_CONTROL, cache)
-        .body(Body::from(file.data.into_owned()))
+        .body(body)
         .unwrap()
 }

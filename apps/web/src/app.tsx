@@ -1,13 +1,22 @@
-import { Component, type ReactNode } from "react";
-import { Route, Switch } from "wouter";
+import { Component, lazy, Suspense, type ReactNode } from "react";
+import { Redirect, Route, Switch } from "wouter";
+import { onScoringPc, installed } from "./lib/place.ts";
 import { useOfflineApp } from "./lib/update.ts";
 import { CompPage } from "./pages/comp.tsx";
 import { HandoverPage } from "./pages/handover.tsx";
-import { HomePage } from "./pages/home.tsx";
 import { JoinPage } from "./pages/join.tsx";
 import { NewPage } from "./pages/new.tsx";
 import { PublicPage } from "./pages/public.tsx";
+import { StartPage } from "./pages/start.tsx";
 import { Button, Empty, Notice } from "./ui.tsx";
+
+const LandingPage = lazy(() => import("./pages/landing.tsx").then((m) => ({ default: m.LandingPage })));
+const AdminPage = lazy(() => import("./pages/admin.tsx").then((m) => ({ default: m.AdminPage })));
+const account = () => import("./pages/account.tsx");
+const AccountPage = lazy(() => account().then((m) => ({ default: m.AccountPage })));
+const ResetPage = lazy(() => account().then((m) => ({ default: m.ResetPage })));
+const VerifyPage = lazy(() => account().then((m) => ({ default: m.VerifyPage })));
+const LinkPage = lazy(() => account().then((m) => ({ default: m.LinkPage })));
 
 export function App() {
   const update = useOfflineApp();
@@ -18,8 +27,15 @@ export function App() {
           <Notice action={<Button onClick={update}>Update now</Button>}>A newer version of TrophyBase is ready.</Notice>
         </div>
       ) : null}
+      <Suspense>
       <Switch>
-        <Route path="/" component={HomePage} />
+        <Route path="/">{onScoringPc || installed ? <Redirect to="/app" replace /> : <LandingPage />}</Route>
+        <Route path="/app" component={StartPage} />
+        <Route path="/account" component={AccountPage} />
+        <Route path="/reset" component={ResetPage} />
+        <Route path="/verify" component={VerifyPage} />
+        <Route path="/link" component={LinkPage} />
+        <Route path="/admin" component={AdminPage} />
         <Route path="/join/:code?">{(p) => <JoinPage code={p.code} />}</Route>
         <Route path="/handover" component={HandoverPage} />
         <Route path="/new" component={NewPage} />
@@ -28,11 +44,12 @@ export function App() {
         <Route>
           <main className="page">
             <Empty title="There is no page here">
-              <a href="/">Go to the start</a>
+              <a href="/app">Go to the start</a>
             </Empty>
           </main>
         </Route>
       </Switch>
+      </Suspense>
     </Safe>
   );
 }

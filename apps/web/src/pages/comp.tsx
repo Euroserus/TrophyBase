@@ -40,7 +40,7 @@ export function CompPage({ sid }: { sid: string }) {
     };
   }, [sid]);
 
-  if (missing) return <Redirect to="/" />;
+  if (missing) return <Redirect to="~/app" />;
   if (!client) return null;
   return (
     <ClientContext.Provider value={client}>
@@ -104,7 +104,7 @@ function Frame() {
     <>
       <div className="bar">
         <div className="bar-in">
-          <Link href="~/" aria-label="All competitions">
+          <Link href="~/app" aria-label="All competitions">
             <img src="/icon.svg" alt="" width="36" height="36" />
           </Link>
           <h1>{settings.name}</h1>

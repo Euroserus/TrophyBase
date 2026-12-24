@@ -68,7 +68,7 @@ try {
 
   console.log("Raft competition in the cloud");
   await step("organiser starts from the Kon-Tiki template", async () => {
-    await boss.goto(cloud.base);
+    await boss.goto(`${cloud.base}/app`);
     await boss.getByRole("link", { name: "New competition" }).waitFor();
     await shot(boss, "01-home");
     await createThrough(boss, cloud.base, { template: "Kon-Tiki Raft", name: "Kon-Tiki 2027 Raft", code: "KT27", key: "beans" });

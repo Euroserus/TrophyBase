@@ -78,7 +78,7 @@ export function NewPage() {
 
   return (
     <main className="page">
-      <Link href="/">← Start</Link>
+      <Link href="/app">← Start</Link>
       <h1>New competition</h1>
       <section className="stack">
         <h2>Choose what to start from</h2>

@@ -7,3 +7,4 @@ export * from "./tournament.ts";
 export * from "./permissions.ts";
 export * from "./protocol.ts";
 export * from "./outline.ts";
+export * from "./account.ts";

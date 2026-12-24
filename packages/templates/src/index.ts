@@ -78,7 +78,6 @@ export const TEMPLATES: Template[] = [
     summary: "30 tests from the 2026 raft rubric (590 marks), with the Neville Coxon, DB McEwan, John Stratton and Safmarine trophies.",
     tags: ["Sea Scouts", "Raft building"],
     outline: kontikiRaft,
-    settings: { accent: "#0b4f7d" },
     adjust: {
       "15": {
         scoring: { kind: "placing", award: { kind: "places", table: [10, 8, 6, 5, 4], finished: 2, attempted: 1 } },
@@ -98,7 +97,7 @@ export const TEMPLATES: Template[] = [
     summary: "Pooled tournaments, catapult, cross-country, wide game and STAs, ranked separately for seniors and juniors.",
     tags: ["Sea Scouts", "Tournaments", "Two divisions"],
     outline: kontikiFringe,
-    settings: { accent: "#0b4f7d", decimals: 2 },
+    settings: { decimals: 2 },
     divisions: [
       { id: SENIOR, name: "Senior", order: 1, eligibility: "8 Scouts who have not turned 18" },
       { id: JUNIOR, name: "Junior", order: 2, eligibility: "8 Scouts who have not turned 14.5" },
@@ -154,7 +153,6 @@ export const TEMPLATES: Template[] = [
     summary: "Patrol camping competition: advancement tests, night bases, campsite inspections, meals and STAs (2024 mark sheets).",
     tags: ["Patrol camp"],
     outline: beaverRose,
-    settings: { accent: "#8a1f3d" },
     trophies: [
       { id: "overall", name: "Beaver Rose", description: "Overall", overall: true, sources: [{ type: "all" }] },
       { id: "meals", name: "Richard Story Trophy", description: "Meals", sources: [{ type: "section", id: "s5" }] },
@@ -168,7 +166,6 @@ export const TEMPLATES: Template[] = [
     summary: "48 tests from the 2026 competition: 24 bases, campsite, cooking and STAs.",
     tags: ["Patrol camp"],
     outline: gordonShield,
-    settings: { accent: "#1f6b3a" },
     trophies: [
       { id: "overall", name: "Gordon Shield", description: "Overall", overall: true, sources: [{ type: "all" }] },
       { id: "stas", name: "STAs", sources: [{ type: "section", id: "s4" }] },

@@ -7,7 +7,7 @@ import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { Button, Confirm, Empty, Input, Notice, PickFile, Problem } from "../ui.tsx";
 
-export function HomePage() {
+export function StartPage() {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
   const [server, setServer] = useState<HubHealth | null>(null);
   const [storageError, setStorageError] = useState(false);
