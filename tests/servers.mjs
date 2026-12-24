@@ -1,0 +1,64 @@
+/** Starts real servers with empty, throw-away storage. */
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const tempDir = () => mkdtempSync(join(tmpdir(), "trophybase-test-"));
+
+function run(command, args, options) {
+  const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...options });
+  let log = "";
+  for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (log = (log + d).slice(-8000)));
+  return { child, log: () => log };
+}
+
+async function ready(server, base) {
+  for (let i = 0; i < 300; i++) {
+    if (server.child.exitCode !== null) break;
+    try {
+      if ((await fetch(`${base}/api/health`)).ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`${base} did not start:\n${server.log()}`);
+}
+
+const stop = (server) =>
+  new Promise((done) => {
+    if (server.child.exitCode !== null) return done();
+    server.child.once("exit", done);
+    // wrangler starts children of its own
+    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.child.pid), "/t", "/f"], { stdio: "ignore" });
+    else server.child.kill();
+  });
+
+export async function startCloud(port = 8799, data = tempDir(), vars = {}) {
+  const extra = Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]);
+  const server = run(
+    process.execPath,
+    [join(root, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(port), "--persist-to", data, "--show-interactive-dev-session=false", ...extra],
+    { cwd: join(root, "apps/cloud"), env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } },
+  );
+  const base = `http://127.0.0.1:${port}`;
+  await ready(server, base);
+  return { base, data, log: server.log, stop: () => stop(server) };
+}
+
+export async function startHub(port = 8798, data = tempDir()) {
+  const built = spawnSync("cargo", ["build", "-q", "-p", "trophybase-hub"], { cwd: root, stdio: "inherit" });
+  if (built.status !== 0) throw new Error("the hub did not build");
+  const exe = join(root, "target/debug", process.platform === "win32" ? "trophybase-hub.exe" : "trophybase-hub");
+  const server = run(exe, ["--data", data, "--port", String(port)], {});
+  const base = `http://127.0.0.1:${port}`;
+  await ready(server, base);
+  return { base, data, log: server.log, stop: () => stop(server) };
+}
+
+export const remove = (dir) => {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {}
+};

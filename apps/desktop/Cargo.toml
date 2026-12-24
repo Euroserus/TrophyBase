@@ -1,0 +1,6 @@
+[package]
+name = "trophybase-desktop"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

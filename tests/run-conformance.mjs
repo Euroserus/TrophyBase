@@ -1,0 +1,14 @@
+import { spawnSync } from "node:child_process";
+import { remove, startCloud, startHub } from "./servers.mjs";
+
+const kind = process.argv[2];
+const server = kind === "hub" ? await startHub() : await startCloud();
+// spawnSync would stop us draining the server's output, but it writes far less than a pipe holds.
+const result = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "tests/conformance.ts"], {
+  stdio: "inherit",
+  env: { ...process.env, BASE: server.base },
+});
+await server.stop();
+if (result.status !== 0) console.error(server.log());
+remove(server.data);
+process.exit(result.status ?? 1);
