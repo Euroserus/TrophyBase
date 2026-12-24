@@ -40,8 +40,8 @@ export class Device {
     return new Device(base, r.body);
   }
 
-  get<T = any>(entity: Entity, key: string): T | null {
-    return (this.docs.get(`${entity}:${key}`)?.data as T) ?? null;
+  get(entity: Entity, key: string): any {
+    return this.docs.get(`${entity}:${key}`)?.data ?? null;
   }
 
   put(entity: Entity, key: string, data: unknown, options: { resolve?: boolean; actor?: string } = {}): TbEvent {

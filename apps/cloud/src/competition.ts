@@ -28,7 +28,7 @@ export class Competition extends DurableObject<Env> {
   async adopt(id: string, code: string, label: string): Promise<{ token: string } | null> {
     if (this.store.exists()) return null;
     this.store.init(id, code);
-    return linkHub(this.store, "", label);
+    return linkHub(this.store, label);
   }
 
   async roleOf(authorization: string): Promise<Role | null> {

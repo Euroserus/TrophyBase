@@ -113,6 +113,7 @@ test("who may change what", async (t) => {
     ["viewer cannot mark", viewer, "score", "a1/t1/c1", mark, "not-allowed"],
     ["nobody makes members through sync", owner, "member", "x", { role: "owner" }, "use-members-api"],
     ["nobody writes passwords through sync", owner, "cred", "x", {}, "use-members-api"],
+    ["nobody forges a sign-in through sync", owner, "session", "x", { member: "x" }, "use-members-api"],
     ["unknown kinds are refused", owner, "surprise", "x", {}, "bad-entity"],
     ["keys must fit their kind", owner, "score", "a1/t1", mark, "bad-key"],
     ["keys cannot escape", owner, "team", "../t1", {}, "bad-key"],
@@ -167,6 +168,8 @@ test("who may change what", async (t) => {
     assert.equal((await scorer.api("backup")).status, 403);
     const entities = async (d: Device) => new Set((await d.api("backup")).body.events.map((e: TbEvent) => e.entity));
     assert.equal((await entities(admin)).has("cred"), false);
+    assert.equal((await entities(admin)).has("session"), false);
+    assert.equal((await owner.api("history?entity=session&key=x")).status, 403);
     assert.equal((await entities(owner)).has("cred"), true);
     assert.equal((await admin.api("hubs", {})).status, 403);
   });
@@ -224,7 +227,7 @@ test("what judges can see", async (t) => {
     assert.equal(judge.get("score", "a3/t1/c1"), null);
     assert.equal(judge.get("sheet", "a3/t1"), null);
     assert.equal(judge.get("penalty", "p1"), null);
-    assert.equal([...judge.docs.values()].some((d) => d.entity === "cred"), false);
+    assert.equal([...judge.docs.values()].some((d) => d.entity === "cred" || d.entity === "session"), false);
   });
   await t.test("a new assignment brings the marks that go with it", async () => {
     const { id } = judge.session.me;

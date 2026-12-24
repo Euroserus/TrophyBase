@@ -15,9 +15,9 @@ use serde_json::{json, Map, Value};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::local::{self, is_local};
-use crate::permissions::{Role, CONFIG};
+use crate::permissions::{Role, CONFIG, SECRET};
 use crate::secrets::{check_password, hash_password, hex, new_token, random_bytes, random_id, same_text, sha256};
-use crate::store::{now, Access, PULL_LIMIT, PUSH_LIMIT};
+use crate::store::{now, Access, Session, PULL_LIMIT, PUSH_LIMIT};
 use crate::{web, Comp, Hub};
 
 pub struct ApiError {
@@ -190,10 +190,10 @@ async fn create(
 }
 
 fn start_session(comp: &Comp, member: &str, label: &str) -> Answer {
-    let store = comp.store();
+    let mut store = comp.store();
     let access = store.access(member)?.ok_or_else(signed_out)?;
     let token = new_token();
-    store.add_session(&sha256(&token), member, "user", label)?;
+    store.add_session(&sha256(&token), member, label)?;
     Ok(Json(json!({
         "token": token, "compId": comp.id, "code": comp.code, "name": store.name()?, "me": access.me,
     })))
@@ -284,8 +284,8 @@ async fn subscribe(State(hub): State<Arc<Hub>>, Path(id): Path<String>, headers:
     let allowed = {
         let store = comp.store();
         match store.session(&sha256(&bearer(&headers)))? {
-            Some((_, kind)) if kind == "hub" => true,
-            Some((member, _)) => store.access(&member)?.is_some(),
+            Some(Session::Hub) => true,
+            Some(Session::Member(member)) => store.access(&member)?.is_some(),
             None => false,
         }
     };
@@ -331,20 +331,21 @@ async fn comp_action(
 ) -> Answer {
     let comp = hub.comp(&id).ok_or_else(no_comp)?;
     let token = sha256(&bearer(&headers));
-    let (member, kind) = comp.store().session(&token)?.ok_or_else(signed_out)?;
-    let is_post = method == Method::POST;
-
-    if kind == "hub" {
-        if action != "replicate" || !is_post {
-            return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", "Not allowed."));
+    let session = comp.store().session(&token)?.ok_or_else(signed_out)?;
+    let member = match session {
+        Session::Member(m) => m,
+        Session::Hub => {
+            if action != "replicate" || method != Method::POST {
+                return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", "Not allowed."));
+            }
+            let r = body(&raw)?;
+            let events = batch(&r, PULL_LIMIT)?;
+            return changing(&comp, |s| Ok(s.replicate(r["cursor"].as_str().unwrap_or(""), events)?));
         }
-        let r = body(&raw)?;
-        let events = batch(&r, PULL_LIMIT)?;
-        return changing(&comp, |s| Ok(s.replicate(r["cursor"].as_str().unwrap_or(""), events)?));
-    }
+    };
 
     let Some(access) = comp.store().access(&member)? else {
-        comp.store().end_session(&token)?;
+        comp.store().end_session(&token, &member)?;
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "signed-out", "This account is no longer active."));
     };
     let need = |role: Role| {
@@ -363,8 +364,8 @@ async fn comp_action(
         }
         ("GET", "history") => {
             let entity = query.get("entity").map_or("", String::as_str);
-            need(if entity == "cred" || entity == "member" { Role::Admin } else { Role::Scorer })?;
-            if entity == "cred" {
+            need(if entity == "member" { Role::Admin } else { Role::Scorer })?;
+            if SECRET.contains(&entity) {
                 return Err(ApiError::new(StatusCode::FORBIDDEN, "not-allowed", "Not allowed."));
             }
             Ok(Json(json!(comp.store().history(entity, query.get("key").map_or("", String::as_str))?)))
@@ -405,14 +406,14 @@ async fn comp_action(
             Ok(Json(json!({ "ok": true })))
         }
         ("POST", "logout") => {
-            comp.store().end_session(&token)?;
+            comp.store().end_session(&token, &member)?;
             Ok(Json(json!({ "ok": true })))
         }
         ("POST", "hubs") => {
             need(Role::Owner)?;
             let label = body(&raw)?["label"].as_str().unwrap_or("Scoring PC").to_owned();
             let key = new_token();
-            comp.store().add_session(&sha256(&key), &member, "hub", &label)?;
+            comp.store().add_hub(&sha256(&key), &label)?;
             Ok(Json(json!({ "token": key })))
         }
         ("GET", "backup") => {
@@ -520,7 +521,7 @@ async fn save_member(comp: &Comp, by: &Access, r: &Value) -> Answer {
         store.write("cred", &id, cred, &by.id)?;
     }
     if existing.is_some() && (reset || !active) {
-        store.end_sessions_of(&id)?;
+        store.end_sessions_of(&id, &by.id)?;
     }
     let mut answer = json!({ "id": id });
     if let Some(b) = badge {

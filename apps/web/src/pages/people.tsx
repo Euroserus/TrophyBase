@@ -1,0 +1,308 @@
+import { manageableRoles, MIN_PASSWORD, ROLE_LABELS, type CompState, type Id, type Member, type MemberRequest, type MemberResponse, type Role, type WithId } from "@trophybase/core";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { plural } from "../lib/format.ts";
+import { useAccess, useClient, useComp, useTask } from "../lib/hooks.ts";
+import { hub, serverInfo } from "../lib/api.ts";
+import { Button, Check, Dialog, Empty, Field, Input, Notice, Problem, Qr, Select } from "../ui.tsx";
+import { badgeLink } from "./join.tsx";
+
+const assignment = (state: CompState, m: Member): string => {
+  if (m.role !== "judge") return ROLE_LABELS[m.role].can;
+  const list = m.activities ?? [];
+  if (list.includes("*")) return "Every activity";
+  const names = list.map((x) => (x.startsWith("s:") ? state.sections.find((s) => `s:${s.id}` === x)?.name : state.activities.find((a) => a.id === x)?.name)).filter(Boolean);
+  return names.length ? names.join(", ") : "Nothing assigned yet";
+};
+
+interface Badge {
+  member: WithId<Member>;
+  link: string;
+}
+
+/** Badges made on the scoring PC must point at an address phones can reach, not at localhost. */
+async function publicOrigin(): Promise<string> {
+  const server = await serverInfo().catch(() => null);
+  if (!server?.local) return location.origin;
+  const info = await hub("info");
+  return info.addresses[0] ?? location.origin;
+}
+
+export function PeoplePage() {
+  const state = useComp();
+  const client = useClient();
+  const access = useAccess();
+  const [editing, setEditing] = useState<WithId<Member> | "new" | null>(null);
+  const [badges, setBadges] = useState<Badge[]>([]);
+  const [several, setSeveral] = useState(false);
+  const [chosen, setChosen] = useState<Set<Id> | null>(null);
+  const task = useTask();
+  const people = state.members.filter((m) => m.active);
+  const former = state.members.filter((m) => !m.active);
+  const manageable = manageableRoles(access.me.role);
+  const makeBadges = (list: WithId<Member>[]) =>
+    task.run(async () => {
+      const origin = await publicOrigin();
+      const made: Badge[] = [];
+      for (const m of list) {
+        const r = await client.call<MemberResponse>("members", { ...m, badge: true });
+        made.push({ member: m, link: badgeLink(origin, client.session.code, m.id, r.badgeSecret!) });
+      }
+      setBadges(made);
+      setChosen(null);
+    });
+  const row = (m: WithId<Member>) => {
+    const mayEdit = manageable.includes(m.role);
+    return (
+      <li key={m.id} className="row" style={{ flexWrap: "nowrap" }}>
+        {chosen && mayEdit ? (
+          <span style={{ paddingLeft: ".9rem" }}>
+            <Check
+              label={<span hidden>{m.name}</span>}
+              checked={chosen.has(m.id)}
+              onChange={(on) => {
+                const next = new Set(chosen);
+                if (on) next.add(m.id);
+                else next.delete(m.id);
+                setChosen(next);
+              }}
+            />
+          </span>
+        ) : null}
+        <button type="button" className="item grow" disabled={!mayEdit} onClick={() => setEditing(m)}>
+          <span className="item-main">
+            <strong>
+              {m.name} {m.id === access.me.id ? <span className="soft">(you)</span> : null}
+            </strong>
+            <span>
+              {m.username} · {assignment(state, m)}
+            </span>
+          </span>
+          <span className="tag">{ROLE_LABELS[m.role].name}</span>
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <main className="page">
+      <div className="row between">
+        <h1>{plural(people.length, "person", "people")}</h1>
+        <div className="row">
+          {chosen ? (
+            <>
+              <Button onClick={() => setChosen(null)}>Cancel</Button>
+              <Button kind="main" disabled={!chosen.size || task.busy} onClick={() => void makeBadges(people.filter((m) => chosen.has(m.id)))}>
+                {task.busy ? "Making badges…" : `Make ${plural(chosen.size, "badge")}`}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => setChosen(new Set(people.filter((m) => m.role === "judge" && manageable.includes("judge")).map((m) => m.id)))}>QR badges</Button>
+              <Button onClick={() => setSeveral(true)}>Add several</Button>
+              <Button kind="main" onClick={() => setEditing("new")}>
+                Add a person
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      {chosen ? <Notice>Choose who needs a badge. Scanning it signs them in without a password. A new badge replaces that person's old one.</Notice> : null}
+      <Problem>{task.error}</Problem>
+      <ul className="list">{people.map(row)}</ul>
+      {people.length < 2 ? <Empty title="Only you so far">Add judges so they can sign in on their own phones.</Empty> : null}
+      {former.length ? (
+        <details>
+          <summary>{plural(former.length, "former member")}</summary>
+          <ul className="list" style={{ marginTop: ".5rem" }}>
+            {former.map(row)}
+          </ul>
+        </details>
+      ) : null}
+      {editing ? <PersonDialog person={editing === "new" ? null : editing} onClose={() => setEditing(null)} onBadge={(m) => (setEditing(null), void makeBadges([m]))} /> : null}
+      {several ? <SeveralDialog onClose={() => setSeveral(false)} /> : null}
+      {badges.length ? <BadgesDialog badges={badges} onClose={() => setBadges([])} /> : null}
+    </main>
+  );
+}
+
+const suggest = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.|\.$/g, "")
+    .slice(0, 32);
+
+function PersonDialog({ person, onClose, onBadge }: { person: WithId<Member> | null; onClose: () => void; onBadge: (m: WithId<Member>) => void }) {
+  const client = useClient();
+  const access = useAccess();
+  const [form, setForm] = useState<Member>(person ?? { name: "", username: "", role: "judge", activities: [], active: true });
+  const [named, setNamed] = useState(!!person);
+  const [password, setPassword] = useState("");
+  const task = useTask();
+  const set = (c: Partial<Member>) => setForm({ ...form, ...c });
+  const save = (change: Partial<MemberRequest> = {}) =>
+    task
+      .run(() => client.call("members", { ...form, id: person?.id, ...(password ? { password } : {}), ...change } satisfies MemberRequest))
+      .then((ok) => {
+        if (!ok) return;
+        void client.syncNow();
+        onClose();
+      });
+  return (
+    <Dialog
+      title={person ? person.name : "Add a person"}
+      onClose={onClose}
+      actions={
+        <>
+          {person && person.id !== access.me.id ? (
+            <Button kind={person.active ? "danger" : "plain"} disabled={task.busy} onClick={() => void save({ active: !person.active })}>
+              {person.active ? "Remove access" : "Give access again"}
+            </Button>
+          ) : null}
+          {person?.active ? <Button onClick={() => onBadge(person)}>New QR badge</Button> : null}
+          <Button kind="main" disabled={task.busy || !form.name.trim() || !form.username || (!!password && password.length < MIN_PASSWORD)} onClick={() => void save()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="cols">
+        <Field label="Name">
+          <Input autoFocus value={form.name} onChange={(e) => set({ name: e.target.value, ...(named ? {} : { username: suggest(e.target.value) }) })} />
+        </Field>
+        <Field label="Username">
+          <Input autoCapitalize="none" value={form.username} onChange={(e) => (setNamed(true), set({ username: e.target.value.toLowerCase().trim() }))} />
+        </Field>
+        <Field label={person ? "New password" : "Password"} hint={person ? "Leave empty to keep the current one." : "Optional if you give them a QR badge."}>
+          <Input type="text" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Field label="Role">
+          <Select value={form.role} onChange={(e) => set({ role: e.target.value as Role })}>
+            {manageableRoles(access.me.role).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r].name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <p className="soft">{ROLE_LABELS[form.role].can}.</p>
+      {form.role === "judge" ? <Assign value={form.activities ?? []} onChange={(activities) => set({ activities })} /> : null}
+      <Problem>{task.error}</Problem>
+    </Dialog>
+  );
+}
+
+function Assign({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const state = useComp();
+  const has = new Set(value);
+  const toggle = (k: string, on: boolean) => onChange(on ? [...value, k] : value.filter((x) => x !== k));
+  const all = has.has("*");
+  const groups = [...state.sections, null];
+  return (
+    <div className="stack-s">
+      <strong>May mark</strong>
+      <Check label="Every activity" checked={all} onChange={(on) => onChange(on ? ["*"] : [])} />
+      {!all
+        ? groups.map((s) => {
+            const items = state.activities.filter((a) => (s ? a.sectionId === s.id : !state.sections.some((x) => x.id === a.sectionId)));
+            if (!items.length) return null;
+            const whole = !!s && has.has(`s:${s.id}`);
+            return (
+              <details key={s?.id ?? "none"} open={whole || items.some((a) => has.has(a.id))}>
+                <summary>{s?.name ?? "Other activities"}</summary>
+                <div className="stack-s" style={{ padding: ".4rem 0 .4rem 1rem" }}>
+                  {s ? <Check label={<strong>All of {s.name}</strong>} checked={whole} onChange={(on) => toggle(`s:${s.id}`, on)} /> : null}
+                  {!whole ? items.map((a) => <Check key={a.id} label={`${a.number}. ${a.name}`} checked={has.has(a.id)} onChange={(on) => toggle(a.id, on)} />) : null}
+                </div>
+              </details>
+            );
+          })
+        : null}
+    </div>
+  );
+}
+
+function SeveralDialog({ onClose }: { onClose: () => void }) {
+  const state = useComp();
+  const client = useClient();
+  const [text, setText] = useState("");
+  const [activities, setActivities] = useState<string[]>(["*"]);
+  const [progress, setProgress] = useState(0);
+  const task = useTask();
+  const names = [...new Set(text.split(/[\r\n,;]+/).map((n) => n.trim()).filter(Boolean))];
+  const add = () =>
+    task.run(async () => {
+      const taken = new Set(state.members.map((m) => m.username));
+      for (const [i, name] of names.entries()) {
+        setProgress(i + 1);
+        const base = suggest(name).padEnd(2, "0");
+        let username = base;
+        for (let n = 2; taken.has(username); n++) username = `${base.slice(0, 29)}${n}`;
+        taken.add(username);
+        await client.call("members", { name, username, role: "judge", activities, active: true } satisfies MemberRequest);
+      }
+      void client.syncNow();
+      onClose();
+    });
+  return (
+    <Dialog
+      title="Add several judges"
+      onClose={onClose}
+      actions={
+        <Button kind="main" disabled={!names.length || task.busy} onClick={() => void add()}>
+          {task.busy ? `Adding ${progress} of ${names.length}…` : `Add ${plural(names.length, "judge")}`}
+        </Button>
+      }
+    >
+      <Field label="Names, one on each line" hint="They get a username each. Give them QR badges to sign in with, or set passwords later.">
+        <textarea className="input" autoFocus rows={8} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <Assign value={activities} onChange={setActivities} />
+      <Problem>{task.error}</Problem>
+    </Dialog>
+  );
+}
+
+function BadgesDialog({ badges, onClose }: { badges: Badge[]; onClose: () => void }) {
+  const state = useComp();
+  const cards = (
+    <div className="badges">
+      {badges.map((b) => (
+        <div key={b.member.id} className="badge-card">
+          <Qr text={b.link} size={150} />
+          <div>
+            <h2>{b.member.name}</h2>
+            <p>{ROLE_LABELS[b.member.role].name}</p>
+            {b.member.role === "judge" ? <p className="small">{assignment(state, b.member)}</p> : null}
+            <p className="small">{state.settings.name}. Scan with your phone's camera to sign in.</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const origin = new URL(badges[0]!.link).host;
+  return (
+    <>
+      <Dialog
+        title={plural(badges.length, "QR badge")}
+        wide
+        onClose={onClose}
+        actions={
+          <Button kind="main" onClick={() => window.print()}>
+            Print
+          </Button>
+        }
+      >
+        <Notice kind="warn">Print or show these now: they cannot be shown again, only replaced. Whoever holds a badge can sign in as that person.</Notice>
+        <p className="soft">They open {origin}.</p>
+        <div className="paper">{cards}</div>
+      </Dialog>
+      {createPortal(<div className="print-only paper">{cards}</div>, document.body)}
+    </>
+  );
+}

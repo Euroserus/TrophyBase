@@ -39,6 +39,9 @@ impl Role {
 
 pub const CONFIG: [&str; 6] = ["comp", "division", "team", "section", "activity", "trophy"];
 
+/// Never leaves the servers, not even for an owner.
+pub const SECRET: [&str; 2] = ["cred", "session"];
+
 pub struct WriteContext<'a> {
     pub role: Role,
     pub id: &'a str,
@@ -70,7 +73,7 @@ pub fn refuse(ctx: &WriteContext, e: &Event) -> Option<&'static str> {
         return Some("bad-key");
     }
     match e.entity.as_str() {
-        "member" | "cred" => Some("use-members-api"),
+        "member" | "cred" | "session" => Some("use-members-api"),
         "comp" | "division" | "team" | "section" | "activity" | "trophy" | "published" => {
             (ctx.role < Role::Admin).then_some("not-allowed")
         }
@@ -123,7 +126,7 @@ pub fn refuse(ctx: &WriteContext, e: &Event) -> Option<&'static str> {
 }
 
 pub fn can_read(role: Role, scope: &HashSet<String>, judges_see_results: bool, entity: &str, key: &str) -> bool {
-    if entity == "cred" {
+    if SECRET.contains(&entity) {
         return false;
     }
     if role != Role::Judge || judges_see_results {

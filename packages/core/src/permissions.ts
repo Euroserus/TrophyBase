@@ -17,6 +17,9 @@ export const ROLE_LABELS: Record<Role, { name: string; can: string }> = {
   viewer: { name: "Viewer", can: "See everything, change nothing" },
 };
 
+/** Never leaves the servers, not even for an owner. */
+export const SECRET_ENTITIES: readonly Entity[] = ["cred", "session"];
+
 /** Roles somebody may hand out or take away. */
 export function manageableRoles(role: Role): Role[] {
   if (role === "owner") return ["owner", "admin", "scorer", "judge", "viewer"];
@@ -56,6 +59,7 @@ export function refuse(ctx: WriteContext, w: WriteRequest): string | null {
   switch (w.entity) {
     case "member":
     case "cred":
+    case "session":
       return "use-members-api";
     case "comp":
     case "division":
@@ -114,7 +118,7 @@ export function canRead(
   entity: Entity,
   key: string,
 ): boolean {
-  if (entity === "cred") return false;
+  if (SECRET_ENTITIES.includes(entity)) return false;
   if (member.role !== "judge" || judgesSeeResults) return true;
   if (entity === "score" || entity === "sheet" || entity === "match") return scope.has(key.slice(0, key.indexOf("/")));
   return entity !== "penalty" && entity !== "published";

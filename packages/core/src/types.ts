@@ -15,6 +15,7 @@ export type Entity =
   | "penalty"
   | "member"
   | "cred" // password hashes: only ever sent to another trusted node, never to a phone
+  | "session" // key: hash of a sign-in token; kept like cred, so a phone is known on cloud and PC alike
   | "published"; // key: "results"
 
 export const CONFIG_ENTITIES: readonly Entity[] = ["comp", "division", "team", "section", "activity", "trophy"];
@@ -218,6 +219,11 @@ export interface Cred {
   badge?: string | null;
 }
 
+export interface SignedIn {
+  member: Id;
+  label: string;
+}
+
 /** A frozen copy of the results that anyone with the link may see. */
 export interface PublishedResults {
   at: number;
@@ -244,6 +250,7 @@ export interface EntityData {
   penalty: Penalty;
   member: Member;
   cred: Cred;
+  session: SignedIn;
   published: PublishedResults;
 }
 

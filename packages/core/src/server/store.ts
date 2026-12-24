@@ -1,11 +1,11 @@
 import { foldKey } from "../fold.ts";
 import type { Version } from "../fold.ts";
 import { Clock, HLC_PATTERN, randomId } from "../hlc.ts";
-import { canRead, refuse } from "../permissions.ts";
+import { canRead, refuse, SECRET_ENTITIES } from "../permissions.ts";
 import { EVENT_SIZE_LIMIT, SYNC_PULL_LIMIT } from "../protocol.ts";
 import type { HistoryEntry, Me, Quarantined, ReplicateResponse, SyncResponse } from "../protocol.ts";
 import { DEFAULT_SETTINGS, judgeActivities } from "../state.ts";
-import type { Activity, CompSettings, Doc, Entity, Id, Member, Sheet, TbEvent } from "../types.ts";
+import type { Activity, CompSettings, Doc, Entity, Id, Member, Sheet, SignedIn, TbEvent } from "../types.ts";
 
 export type Row = Record<string, string | number | null>;
 
@@ -38,12 +38,7 @@ const SCHEMA = [
      doc TEXT NOT NULL,
      PRIMARY KEY (entity, key)) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS docs_seq ON docs (seq)`,
-  `CREATE TABLE IF NOT EXISTS sessions (
-     hash TEXT PRIMARY KEY,
-     member TEXT NOT NULL,
-     kind TEXT NOT NULL,
-     label TEXT NOT NULL,
-     created INTEGER NOT NULL) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS hubs (hash TEXT PRIMARY KEY, label TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS attempts (who TEXT PRIMARY KEY, fails INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS quarantine (
      hlc TEXT PRIMARY KEY,
@@ -312,35 +307,34 @@ export class CompStore {
       const row = this.sql.all(`SELECT event FROM quarantine WHERE hlc = ?`, hlc)[0];
       if (!row) return false;
       const event = JSON.parse(row.event as string) as TbEvent;
-      if (accept && event.entity !== "member" && event.entity !== "cred") this.append(event, by);
+      if (accept && event.entity !== "member" && !SECRET_ENTITIES.includes(event.entity)) this.append(event, by);
       this.sql.all(`DELETE FROM quarantine WHERE hlc = ?`, hlc);
       return true;
     });
   }
 
-  addSession(hash: string, member: Id, kind: "user" | "hub", label: string): void {
-    this.sql.all(
-      `INSERT INTO sessions (hash, member, kind, label, created) VALUES (?, ?, ?, ?, ?)`,
-      hash,
-      member,
-      kind,
-      label.slice(0, 80),
-      this.now(),
-    );
+  addSession(hash: string, member: Id, label: string): void {
+    this.write("session", hash, { member, label: label.slice(0, 80) } satisfies SignedIn, member);
   }
 
-  session(hash: string): { member: Id; kind: "user" | "hub" } | null {
-    const r = this.sql.all(`SELECT member, kind FROM sessions WHERE hash = ?`, hash)[0];
-    return r ? { member: r.member as string, kind: r.kind as "user" | "hub" } : null;
+  /** A link to another copy is only good here, so it stays out of the shared log. */
+  addHub(hash: string, label: string): void {
+    this.sql.all(`INSERT INTO hubs (hash, label, created) VALUES (?, ?, ?)`, hash, label.slice(0, 80), this.now());
   }
 
-  endSession(hash: string): void {
-    this.sql.all(`DELETE FROM sessions WHERE hash = ?`, hash);
+  session(hash: string): { kind: "user"; member: Id } | { kind: "hub" } | null {
+    if (this.sql.all(`SELECT 1 AS x FROM hubs WHERE hash = ?`, hash).length) return { kind: "hub" };
+    const member = this.doc<SignedIn>("session", hash)?.data?.member;
+    return member ? { kind: "user", member } : null;
   }
 
-  /** Sign a person out everywhere. Links to the scoring PC are kept: they are not theirs alone. */
-  endSessionsOf(member: Id): void {
-    this.sql.all(`DELETE FROM sessions WHERE member = ? AND kind = 'user'`, member);
+  endSession(hash: string, by: Id): void {
+    if (this.doc("session", hash)?.data) this.write("session", hash, null, by);
+  }
+
+  /** Sign a person out everywhere. */
+  endSessionsOf(member: Id, by: Id): void {
+    for (const d of this.docsOf<SignedIn>("session")) if (d.data?.member === member) this.write("session", d.key, null, by);
   }
 
   /** Milliseconds until this name may try again. */

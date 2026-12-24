@@ -1,5 +1,5 @@
 import { randomId } from "../hlc.ts";
-import { atLeast, manageableRoles } from "../permissions.ts";
+import { atLeast, manageableRoles, SECRET_ENTITIES } from "../permissions.ts";
 import {
   CODE_PATTERN,
   MIN_PASSWORD,
@@ -74,15 +74,15 @@ export async function createComp(store: CompStore, compId: string, r: CreateRequ
 
 async function startSession(store: CompStore, memberId: string, label: string): Promise<Session> {
   const token = newToken();
-  store.addSession(await sha256(token), memberId, "user", label);
+  store.addSession(await sha256(token), memberId, label);
   const access = store.access(memberId)!;
   return { token, compId: store.meta("id")!, code: store.meta("code")!, name: access.settings.name, me: access.me };
 }
 
 /** A new key that lets a scoring PC exchange full history with this copy. */
-export async function linkHub(store: CompStore, memberId: string, label: string): Promise<{ token: string }> {
+export async function linkHub(store: CompStore, label: string): Promise<{ token: string }> {
   const token = newToken();
-  store.addSession(await sha256(token), memberId, "hub", label);
+  store.addHub(await sha256(token), label);
   return { token };
 }
 
@@ -157,7 +157,7 @@ async function saveMember(store: CompStore, by: { id: string; role: Role }, r: M
     const old = store.doc<Cred>("cred", id)?.data ?? { salt: "", iterations: 0, hash: "", badge: null };
     store.write("cred", id, { ...old, ...secret, ...(badgeHash ? { badge: badgeHash } : {}) }, by.id);
   }
-  if (existing && (secret || !member.active)) store.endSessionsOf(id);
+  if (existing && (secret || !member.active)) store.endSessionsOf(id, by.id);
   return { id, badgeSecret };
 }
 
@@ -195,7 +195,7 @@ export async function handleComp(
 
   const access = store.access(session.member);
   if (!access) {
-    store.endSession(tokenHash);
+    store.endSession(tokenHash, session.member);
     throw new HttpError(401, "signed-out", "This account is no longer active.");
   }
   const { me } = access;
@@ -217,9 +217,8 @@ export async function handleComp(
     }
     case "GET history": {
       const entity = url.searchParams.get("entity") as Entity;
-      if (entity === "cred" || entity === "member") need("admin");
-      else need("scorer");
-      if (entity === "cred") throw new HttpError(403, "not-allowed", "Not allowed.");
+      need(entity === "member" ? "admin" : "scorer");
+      if (SECRET_ENTITIES.includes(entity)) throw new HttpError(403, "not-allowed", "Not allowed.");
       return json(store.history(entity, url.searchParams.get("key") ?? ""));
     }
     case "GET recent":
@@ -253,12 +252,12 @@ export async function handleComp(
       return json({ ok: true });
     }
     case "POST logout":
-      store.endSession(tokenHash);
+      store.endSession(tokenHash, me.id);
       return json({ ok: true });
     case "POST hubs": {
       need("owner");
       const r = await readBody<{ label?: string }>(request);
-      return json(await linkHub(store, me.id, String(r.label ?? "Scoring PC")));
+      return json(await linkHub(store, String(r.label ?? "Scoring PC")));
     }
     case "GET backup": {
       need("admin");
@@ -269,7 +268,7 @@ export async function handleComp(
         name: access.settings.name,
         exportedAt: Date.now(),
         // Password hashes stay on the servers; only an owner's backup may restore sign-ins.
-        events: store.allEvents().filter((e) => me.role === "owner" || e.entity !== "cred"),
+        events: store.allEvents().filter((e) => me.role === "owner" || !SECRET_ENTITIES.includes(e.entity)),
       } satisfies Backup);
     }
     default:

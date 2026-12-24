@@ -1,0 +1,351 @@
+/**
+ * The real app in real browsers, against both real servers: an organiser on a computer and judges
+ * on phones that lose their signal. Run `npm run build` first. Screenshots land in test-results/.
+ *
+ *   node tests/e2e.mjs [webkit]     phones use WebKit (Safari's engine) instead of Chromium
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { chromium, devices, webkit } from "playwright";
+import { remove, startCloud, startHub, tempDir } from "./servers.mjs";
+
+const SHOTS = "test-results";
+mkdirSync(SHOTS, { recursive: true });
+const safari = process.argv[2] === "webkit";
+const errors = [];
+const cloud = await startCloud(8795, tempDir(), { CREATE_KEY: "beans" });
+const hub = await startHub(8794, tempDir());
+const channel = process.platform === "win32" ? "msedge" : undefined;
+const desktop = await chromium.launch({ channel });
+const phones = safari ? await webkit.launch() : desktop;
+let failed = false;
+
+const watch = (page, name) => {
+  page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|WebSocket|ERR_|Could not connect|server responded/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
+  page.setDefaultTimeout(15_000);
+  return page;
+};
+const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const step = async (name, fn) => {
+  const start = Date.now();
+  await fn();
+  console.log(`  ✔ ${name} (${Date.now() - start} ms)`);
+};
+const phone = async (name, options = {}) => {
+  const context = await phones.newContext({ ...devices[safari ? "iPhone 14" : "Pixel 7"], ...options });
+  return { context, page: watch(await context.newPage(), name) };
+};
+
+async function createThrough(page, base, { template, name, code, key }) {
+  await page.goto(`${base}/new`);
+  await page.getByRole("button", { name: new RegExp(`^${template}`) }).first().click();
+  await page.getByLabel("Competition name").fill(name);
+  await page.getByLabel("Code for judges").fill(code);
+  await page.getByLabel("Your name").fill("Olive Owner");
+  await page.getByLabel("Username").fill("olive");
+  await page.getByLabel("Password").fill("campfire-7");
+  if (key) await page.getByLabel("Organiser key").fill(key);
+  await page.getByRole("button", { name: "Create competition" }).click();
+  await page.getByRole("heading", { name, exact: true }).waitFor();
+}
+const sent = (page) => page.getByText("All sent").waitFor();
+const press = (page, criterion, mark) => page.getByRole("group", { name: criterion, exact: true }).getByRole("button", { name: mark, exact: true }).click();
+
+try {
+  const office = await desktop.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+  const boss = watch(await office.newPage(), "organiser");
+
+  console.log("Raft competition in the cloud");
+  await step("organiser starts from the Kon-Tiki template", async () => {
+    await boss.goto(cloud.base);
+    await boss.getByRole("link", { name: "New competition" }).waitFor();
+    await shot(boss, "01-home");
+    await createThrough(boss, cloud.base, { template: "Kon-Tiki Raft", name: "Kon-Tiki 2027 Raft", code: "KT27", key: "beans" });
+    await sent(boss);
+    await shot(boss, "02-setup");
+  });
+  await step("pastes the team list", async () => {
+    await boss.getByRole("link", { name: "Teams" }).click();
+    await boss.getByRole("button", { name: "Paste from a spreadsheet" }).click();
+    const names = ["Rondebosch Guides", "1st Durbanville", "1st Factreton", "1st Naruna", "1st Bergvliet", "1st Meadowridge", "2nd Plumstead", "2nd Hout Bay"];
+    await boss.getByRole("textbox", { name: "Teams" }).fill(["Number\tName\tSite", ...names.map((n, i) => `${i * 2 + 1}\t${n}\tA${i}`)].join("\n"));
+    await boss.getByRole("button", { name: "Add 8 teams" }).click();
+    await boss.getByRole("heading", { name: "8 teams" }).waitFor();
+    await shot(boss, "03-teams");
+  });
+  let badge;
+  await step("adds judges and makes a QR badge", async () => {
+    await boss.getByRole("link", { name: "People" }).click();
+    await boss.getByRole("button", { name: "Add several" }).click();
+    await boss.getByLabel("Names, one on each line").fill("Jen Judge\nBob Builder");
+    await boss.getByRole("button", { name: "Add 2 judges" }).click();
+    await boss.getByRole("heading", { name: "3 people" }).waitFor();
+    await boss.getByRole("button", { name: "Add a person" }).click();
+    await boss.getByLabel("Name", { exact: true }).fill("Sue Scorer");
+    await boss.getByLabel("Password").fill("campfire-7");
+    await boss.getByLabel("Role").selectOption("scorer");
+    await boss.getByRole("button", { name: "Save" }).click();
+    await boss.getByRole("heading", { name: "4 people" }).waitFor();
+    const made = boss.waitForResponse((r) => r.url().endsWith("/members") && r.request().postDataJSON()?.badge);
+    await boss.getByRole("button", { name: /Jen Judge/ }).click();
+    await boss.getByRole("button", { name: "New QR badge" }).click();
+    const r = await (await made).json();
+    badge = `${cloud.base}/join/KT27#${r.id}.${r.badgeSecret}`;
+    await boss.getByRole("heading", { name: "1 QR badge" }).waitFor();
+    await shot(boss, "04-badge");
+    await boss.getByRole("button", { name: "Close" }).click();
+  });
+
+  const jen = await phone("Jen's phone");
+  await step("judge scans the badge and marks a team", async () => {
+    await jen.page.goto(badge);
+    await jen.page.getByRole("link", { name: /3\. Step 1 - Raft frame/ }).waitFor();
+    assert.equal(new URL(jen.page.url()).hash, "", "the secret must not stay in the address bar");
+    await shot(jen.page, "05-phone-activities");
+    await jen.page.getByRole("link", { name: /5\. Step 3 - Decking/ }).click();
+    await jen.page.getByRole("link", { name: /1st Durbanville/ }).click();
+    await press(jen.page, "Suitable rope used to attach deck", "2");
+    await press(jen.page, "Decking secure", "8");
+    await press(jen.page, "Decking stable and rigid under foot", "9");
+    await press(jen.page, "Decking pieces fitted neatly", "4");
+    await shot(jen.page, "06-phone-sheet");
+    await jen.page.getByRole("button", { name: "Hand in" }).click();
+    await jen.page.getByText("1 mark is still blank").waitFor();
+    await jen.page.getByRole("button", { name: "Cancel" }).click();
+    await press(jen.page, "Deck size appropriate to frame", "3");
+    await jen.page.getByRole("button", { name: "Hand in" }).click();
+    await jen.page.getByRole("heading", { name: "1st Factreton" }).waitFor();
+    await sent(jen.page);
+  });
+  await step("the organiser sees it within seconds", async () => {
+    await boss.getByRole("link", { name: "Progress" }).click();
+    await boss.getByRole("link", { name: "1st Durbanville, Step 3 - Decking: done" }).waitFor();
+    assert.equal(await boss.getByRole("link", { name: "1st Durbanville, Step 3 - Decking: done" }).innerText(), "26");
+  });
+
+  await step("the judge loses signal, keeps marking, and closes and reopens the app", async () => {
+    if (!safari) await jen.page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10_000 }).catch(() => {});
+    await jen.context.setOffline(true);
+    await press(jen.page, "Decking secure", "10");
+    await press(jen.page, "Decking stable and rigid under foot", "7");
+    await jen.page.getByText(/Offline, 2 kept here/).waitFor();
+    if (!safari) {
+      await jen.page.reload();
+      await jen.page.getByRole("heading", { name: "1st Factreton" }).waitFor();
+      await jen.page.getByText(/Offline, 2 kept here/).waitFor();
+      const kept = jen.page.getByRole("group", { name: "Decking secure", exact: true }).getByRole("button", { name: "10", exact: true });
+      assert.equal(await kept.getAttribute("aria-pressed"), "true");
+    }
+    await shot(jen.page, "07-phone-offline");
+  });
+  await step("meanwhile a scorer captures one of the same marks differently", async () => {
+    await boss.goto(boss.url().replace("/progress", "/score"));
+    await boss.getByRole("link", { name: /5\. Step 3 - Decking/ }).click();
+    await boss.getByRole("tab", { name: "Whole table" }).click();
+    const box = boss.getByLabel("1st Factreton, Decking secure");
+    await box.fill("6");
+    await box.press("Enter");
+    await boss.getByLabel("1st Naruna, Decking secure").fill("9");
+    await boss.getByLabel("1st Naruna, Decking secure").press("ArrowUp");
+    assert.equal(await box.evaluate((e) => e === document.activeElement), true);
+    await sent(boss);
+    await shot(boss, "08-table");
+  });
+  await step("back in range, nothing is lost and the disagreement is flagged", async () => {
+    await jen.context.setOffline(false);
+    await jen.page.evaluate(() => dispatchEvent(new Event("online")));
+    await sent(jen.page);
+    await boss.getByRole("link", { name: /Progress/ }).click();
+    await boss.getByRole("heading", { name: "1 disagreement to settle" }).waitFor();
+    await shot(boss, "09-progress");
+    await boss.getByRole("button", { name: /^10/ }).click();
+    await boss.getByRole("heading", { name: /disagreement/ }).waitFor({ state: "detached" });
+  });
+  await step("placing, results, publishing and prize-giving", async () => {
+    await boss.getByRole("link", { name: "15. Tender race" }).click();
+    await boss.getByRole("tab", { name: "Whole table" }).click();
+    for (const [team, place] of [["1st Durbanville", "2"], ["1st Factreton", "1"], ["1st Bergvliet", "3"]]) {
+      await boss.getByLabel(`${team}, Place`).fill(place);
+      await boss.getByLabel(`${team}, Place`).press("Enter");
+    }
+    await sent(boss);
+    await boss.getByRole("link", { name: "Results" }).click();
+    await boss.getByRole("heading", { name: "Neville Coxon Trophy" }).waitFor();
+    const rows = await boss.locator("tbody tr").allInnerTexts();
+    assert.match(rows[0], /1st Durbanville/);
+    assert.match(rows[0], /34$/); // 26 decking + 8 for second place
+    await shot(boss, "10-results");
+    await boss.getByRole("button", { name: "Publish" }).click();
+    await boss.getByRole("dialog").getByRole("button", { name: "Publish", exact: true }).click();
+    await boss.getByText(/^Published/).first().waitFor();
+    await sent(boss);
+    await boss.getByRole("button", { name: "Close" }).click();
+    const guest = await phone("spectator");
+    await guest.page.goto(`${cloud.base}/r/KT27`);
+    await guest.page.getByText("1st Durbanville").first().waitFor();
+    await shot(guest.page, "11-public");
+    await guest.context.close();
+    await boss.getByRole("link", { name: "Prize-giving" }).click();
+    for (let i = 0; i < 30 && !(await boss.getByText("Winner").isVisible()); i++) await boss.keyboard.press("Space");
+    await boss.waitForTimeout(600);
+    await shot(boss, "12-stage");
+    await boss.getByRole("link", { name: "Exit" }).click();
+  });
+  await step("printing", async () => {
+    for (const what of ["judge-sheets", "standings", "winners", "team-sheets", "outstanding"]) {
+      await boss.goto(boss.url().replace(/\/(results|print).*$/, `/print/${what}`));
+      await boss.locator(".sheet-page").first().waitFor();
+      if (what !== "judge-sheets") continue;
+      assert.equal(await boss.locator(".sheet-page").count(), 30);
+    }
+    await boss.goto(boss.url().replace(/print\/.*$/, "print/judge-sheets"));
+    await boss.pdf({ path: `${SHOTS}/judge-sheets.pdf`, format: "A4", landscape: true });
+    await boss.goto(boss.url().replace(/print\/.*$/, "print/team-sheets"));
+    await boss.pdf({ path: `${SHOTS}/team-sheets.pdf`, format: "A4" });
+  });
+  await step("exports", async () => {
+    await boss.goto(boss.url().replace(/print\/.*$/, "results"));
+    const file = boss.waitForEvent("download");
+    await boss.getByRole("button", { name: "Export all marks" }).click();
+    const csv = readFileSync(await (await file).path(), "utf8");
+    assert.match(csv, /1st Durbanville/);
+    assert.equal(csv.trim().split("\n").length, 2 + 8);
+  });
+
+  console.log("Fringe on a PC with no internet");
+  const pc = watch(await (await desktop.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), "scoring PC");
+  await step("the scoring PC runs a competition on its own", async () => {
+    await createThrough(pc, hub.base, { template: "Kon-Tiki Fringe", name: "Kon-Tiki 2027 Fringe", code: "FRINGE27" });
+    await pc.getByRole("link", { name: "Teams" }).click();
+    await pc.getByRole("button", { name: "Paste from a spreadsheet" }).click();
+    const list = ["1st Bergvliet - A", "1st Bergvliet - B", "2nd Bergvliet - A", "6th Rondebosch", "1st Fish Hoek", "1st Hermanus - A"];
+    const juniors = ["1st Bergvliet - C", "1st Hermanus - B", "2nd Plumstead - B"];
+    await pc.getByRole("textbox", { name: "Teams" }).fill([...list.map((t, i) => `${i + 1}\t${t}\t\tSenior`), ...juniors.map((t, i) => `${i + 11}\t${t}\t\tJunior`)].join("\n"));
+    await pc.getByRole("button", { name: "Add 9 teams" }).click();
+    await pc.getByRole("heading", { name: "9 teams" }).waitFor();
+  });
+  await step("draws pools, plays them and runs a knockout", async () => {
+    await pc.getByRole("link", { name: "Score", exact: true }).click();
+    await pc.getByRole("link", { name: /1\. Volleyball/ }).click();
+    await pc.getByRole("button", { name: "Make the draw" }).click();
+    await pc.getByLabel("Number of pools").fill("2");
+    await shot(pc, "13-draw");
+    await pc.getByRole("button", { name: "Create 6 matches" }).click();
+    await pc.getByText("6 matches to play").waitFor();
+    for (let i = 0; i < 6; i++) await pc.locator(".fixture").nth(i).locator(".side").first().click();
+    await pc.getByText("All played").waitFor();
+    await pc.getByRole("button", { name: "Change the draw" }).click();
+    await pc.getByRole("button", { name: "Start with semi-finals" }).click();
+    await pc.getByText("2 matches to play").waitFor();
+    for (const m of await pc.locator("section", { has: pc.getByRole("heading", { name: "Semi-finals" }) }).locator(".fixture").all()) {
+      await m.getByLabel(/^Score/).first().fill("21");
+      await m.getByLabel(/^Score/).last().fill("15");
+    }
+    await pc.getByText("All played").waitFor();
+    await pc.getByRole("button", { name: "Change the draw" }).click();
+    await pc.getByRole("button", { name: "Send the winners to the final" }).click();
+    await pc.getByText("2 matches to play").waitFor();
+    for (const name of ["Third place", "Final"]) {
+      await pc.locator("section", { has: pc.getByRole("heading", { name, exact: true }) }).locator(".side").first().click();
+    }
+    await pc.getByText("All played").waitFor();
+    await shot(pc, "14-matches");
+    await pc.getByRole("tab", { name: "Standings" }).click();
+    assert.match(await pc.locator("tbody tr").first().innerText(), /^1\s/);
+    await shot(pc, "15-standings");
+  });
+  await step("best of three catapult shots, seniors and juniors apart", async () => {
+    await pc.getByRole("link", { name: "← All activities" }).click();
+    await pc.getByRole("link", { name: /4\. Catapult/ }).click();
+    await pc.getByRole("link", { name: /1st Bergvliet - C/ }).click();
+    await pc.getByLabel("Attempt 1").fill("12,5");
+    await pc.getByLabel("Attempt 2").fill("nope");
+    await pc.getByLabel("Attempt 2").press("Enter");
+    await pc.getByText("Not saved. Type a number").waitFor();
+    await pc.getByLabel("Attempt 2").fill("18.25");
+    await pc.getByLabel("Attempt 2").press("Enter");
+    await pc.getByText("18.25 m, 1st so far").waitFor();
+    await shot(pc, "16-catapult");
+  });
+  await step("a copy goes to the cloud when there is internet", async () => {
+    await pc.getByRole("link", { name: "Backup" }).click();
+    await pc.getByRole("heading", { name: "Phones at the venue" }).waitFor();
+    await pc.getByRole("button", { name: "Copy to the cloud" }).click();
+    await pc.getByLabel("Cloud address").fill(cloud.base);
+    await pc.getByLabel("Organiser key").fill("beans");
+    await pc.getByRole("button", { name: "Copy", exact: true }).click();
+    await pc.getByText(/^In step with/).waitFor({ timeout: 40_000 });
+    await shot(pc, "17-backup");
+  });
+  const bob = await phone("Bob's phone");
+  await step("a phone signed in to the cloud hands marks to the PC without internet", async () => {
+    await pc.getByRole("link", { name: "People" }).click();
+    await pc.getByRole("button", { name: "Add a person" }).click();
+    await pc.getByLabel("Name", { exact: true }).fill("Bob Builder");
+    await pc.getByLabel("Password").fill("campfire-7");
+    await pc.getByText("Every activity").click();
+    await pc.getByRole("button", { name: "Save" }).click();
+    await pc.getByRole("heading", { name: "2 people" }).waitFor();
+    await bob.page.goto(`${cloud.base}/join/FRINGE27`);
+    const signIn = async () => {
+      await bob.page.getByLabel("Username").fill("bob.builder");
+      await bob.page.getByLabel("Password").fill("campfire-7");
+      await bob.page.getByRole("button", { name: "Sign in" }).click();
+      return bob.page.getByRole("link", { name: /7\. Theme dress-up/ }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+    };
+    let ok = false;
+    for (let i = 0; i < 8 && !ok; i++) ok = await signIn(); // until the account reaches the cloud
+    assert.ok(ok);
+    await cloud.stop();
+    await bob.page.getByRole("link", { name: /7\. Theme dress-up/ }).click();
+    await bob.page.getByRole("link", { name: /6th Rondebosch/ }).click();
+    await press(bob.page, "Creativity", "5");
+    await press(bob.page, "Quality", "4");
+    await bob.page.getByText(/Offline, 2 kept here/).waitFor();
+    // The page offers this only over https, where it is needed; go through the same code by hand.
+    const link = await bob.page.evaluate(async (address) => {
+      const db = await new Promise((ok, no) => {
+        const r = indexedDB.open("trophybase");
+        r.onsuccess = () => ok(r.result);
+        r.onerror = no;
+      });
+      const all = (store) => new Promise((ok) => (db.transaction(store).objectStore(store).getAll().onsuccess = (e) => ok(e.target.result)));
+      const s = (await all("sessions"))[0];
+      const events = (await all("events")).filter((e) => e.state === "waiting").map((e) => e.event);
+      const text = JSON.stringify({ compId: s.compId, code: s.code, name: s.name, username: s.me.username, token: s.token, events });
+      const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+      return `${address}/handover#${btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")}`;
+    }, hub.base);
+    await bob.page.goto(link);
+    const done = bob.page.getByText("2 marks are saved on the scoring PC.");
+    const password = bob.page.getByLabel(/^Password for/);
+    await done.or(password).first().waitFor();
+    if (await password.isVisible()) {
+      await password.fill("campfire-7");
+      await bob.page.getByRole("button", { name: "Hand over" }).click();
+    }
+    await done.waitFor();
+    await shot(bob.page, "18-handover");
+    await pc.getByRole("link", { name: "Progress" }).click();
+    await pc.getByRole("link", { name: "6th Rondebosch, Theme dress-up: started" }).waitFor();
+  });
+
+  assert.deepEqual(errors, []);
+  console.log("Everything passed.");
+} catch (e) {
+  failed = true;
+  console.error(e);
+  if (errors.length) console.error("In the browser:", errors);
+  for (const [i, c] of [...desktop.contexts(), ...(safari ? phones.contexts() : [])].entries()) {
+    for (const p of c.pages()) await shot(p, `failure-${i}`).catch(() => {});
+  }
+} finally {
+  await desktop.close();
+  if (safari) await phones.close();
+  await cloud.stop();
+  await hub.stop();
+  remove(cloud.data);
+  remove(hub.data);
+}
+process.exit(failed ? 1 : 0);

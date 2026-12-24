@@ -55,6 +55,16 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
     await agree(onHub, onCloud);
   });
 
+  await t.test("a phone signed in to the cloud can hand its marks straight to the PC", async () => {
+    await until("the PC to hear of the sign-in", async () => (await call(hub.base, `/api/c/${compId}/sync`, { token: phone.session.token, body: { cursor: "", events: [] } })).status === 200);
+    const e = phone.put("score", "a3/t1/c1", { v: 5 });
+    const r = await call(hub.base, `/api/c/${compId}/sync`, { token: phone.session.token, body: { cursor: "", events: [e] } });
+    assert.deepEqual(r.body.acked, [e.hlc]);
+    // Sending the same mark to the cloud later is harmless.
+    await phone.sync();
+    await agree(onHub, onCloud);
+  });
+
   await t.test("marks flow both ways", async () => {
     onHub.put("score", "a1/t1/c1", { v: 1 });
     await onHub.sync();

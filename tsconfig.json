@@ -12,6 +12,7 @@
     "noEmit": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
+    "allowJs": true,
     "types": ["node", "vite/client"]
   },
   "include": ["packages/*/src", "packages/*/test", "apps/web/src", "tests/**/*.ts"]

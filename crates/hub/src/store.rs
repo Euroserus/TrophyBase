@@ -9,7 +9,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::permissions::{can_read, refuse, Role, WriteContext};
+use crate::permissions::{can_read, refuse, Role, WriteContext, SECRET};
 use crate::secrets::random_id;
 
 pub const PULL_LIMIT: usize = 1000;
@@ -40,12 +40,7 @@ CREATE TABLE IF NOT EXISTS docs (
   doc TEXT NOT NULL,
   PRIMARY KEY (entity, key)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS docs_seq ON docs (seq);
-CREATE TABLE IF NOT EXISTS sessions (
-  hash TEXT PRIMARY KEY,
-  member TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  label TEXT NOT NULL,
-  created INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS hubs (hash TEXT PRIMARY KEY, label TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS attempts (who TEXT PRIMARY KEY, fails INTEGER NOT NULL, until INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS quarantine (
   hlc TEXT PRIMARY KEY,
@@ -195,6 +190,12 @@ pub struct Access {
     pub scope: HashSet<String>,
     pub frozen: bool,
     pub judges_see_results: bool,
+}
+
+pub enum Session {
+    Member(String),
+    /// Another copy of this competition.
+    Hub,
 }
 
 pub struct Store {
@@ -580,7 +581,7 @@ impl Store {
                 s.db.query_row("SELECT event FROM quarantine WHERE hlc = ?1", [hlc], |r| r.get(0)).optional()?;
             let Some(text) = text else { return Ok(false) };
             if let (true, Ok(e)) = (accept, parse_event(&parse(&text))) {
-                if e.entity != "member" && e.entity != "cred" {
+                if e.entity != "member" && !SECRET.contains(&e.entity.as_str()) {
                     s.append(&e, Some(by))?;
                 }
             }
@@ -589,30 +590,39 @@ impl Store {
         })
     }
 
-    pub fn add_session(&self, hash: &str, member: &str, kind: &str, label: &str) -> Result<()> {
+    pub fn add_session(&mut self, hash: &str, member: &str, label: &str) -> Result<()> {
         let label: String = label.chars().take(80).collect();
-        self.db.execute(
-            "INSERT INTO sessions (hash, member, kind, label, created) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![hash, member, kind, label, now()],
-        )?;
+        self.write("session", hash, json!({ "member": member, "label": label }), member)
+    }
+
+    /// A link to another copy is only good here, so it stays out of the shared log.
+    pub fn add_hub(&self, hash: &str, label: &str) -> Result<()> {
+        let label: String = label.chars().take(80).collect();
+        self.db.execute("INSERT INTO hubs (hash, label, created) VALUES (?1, ?2, ?3)", params![hash, label, now()])?;
         Ok(())
     }
 
-    /// (member, kind)
-    pub fn session(&self, hash: &str) -> Result<Option<(String, String)>> {
-        self.db
-            .query_row("SELECT member, kind FROM sessions WHERE hash = ?1", [hash], |r| Ok((r.get(0)?, r.get(1)?)))
-            .optional()
+    pub fn session(&self, hash: &str) -> Result<Option<Session>> {
+        if self.db.prepare_cached("SELECT 1 FROM hubs WHERE hash = ?1")?.exists([hash])? {
+            return Ok(Some(Session::Hub));
+        }
+        Ok(self.data("session", hash)?["member"].as_str().map(|m| Session::Member(m.to_owned())))
     }
 
-    pub fn end_session(&self, hash: &str) -> Result<()> {
-        self.db.execute("DELETE FROM sessions WHERE hash = ?1", [hash])?;
+    pub fn end_session(&mut self, hash: &str, by: &str) -> Result<()> {
+        if !self.data("session", hash)?.is_null() {
+            self.write("session", hash, Value::Null, by)?;
+        }
         Ok(())
     }
 
     /// Sign a person out everywhere.
-    pub fn end_sessions_of(&self, member: &str) -> Result<()> {
-        self.db.execute("DELETE FROM sessions WHERE member = ?1 AND kind = 'user'", [member])?;
+    pub fn end_sessions_of(&mut self, member: &str, by: &str) -> Result<()> {
+        for (hash, s) in self.all_of("session")? {
+            if s["member"].as_str() == Some(member) {
+                self.write("session", &hash, Value::Null, by)?;
+            }
+        }
         Ok(())
     }
 
@@ -651,7 +661,7 @@ impl Store {
             .events_after(0, i64::MAX as usize, true)?
             .into_iter()
             .map(|(_, e)| e)
-            .filter(|e| with_sign_ins || e.entity != "cred")
+            .filter(|e| with_sign_ins || !SECRET.contains(&e.entity.as_str()))
             .collect();
         Ok(json!({
             "format": "trophybase.backup/1",
