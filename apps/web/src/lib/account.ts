@@ -1,4 +1,4 @@
-import type { AccountState, HubAccount, OnlineComp, Session } from "@trophybase/core";
+import { safePath, type AccountState, type HubAccount, type OnlineComp, type Session } from "@trophybase/core";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError, hub, messageOf, Unreachable } from "./api.ts";
 import { saveSession, savedSessions, type SavedSession } from "./db.ts";
@@ -120,13 +120,8 @@ export function useLoad<T>(path: string | null): { data: T | null; error: string
 
 /** A place on this site to go to after signing in. Anything else is ignored. */
 export function safeNext(next: string | null): string | null {
-  if (!next?.startsWith("/")) return null;
-  try {
-    const u = new URL(next, location.origin);
-    return u.origin === location.origin && u.pathname !== "/account" ? u.pathname + u.search + u.hash : null;
-  } catch {
-    return null;
-  }
+  const path = safePath(next);
+  return path && !/^\/account([/?#]|$)/i.test(path) ? path : null;
 }
 
 /** "bcdfghjk" to "BCDF-GHJK", as the PC shows it. */

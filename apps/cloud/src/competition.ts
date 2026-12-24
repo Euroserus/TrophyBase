@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import type { CompSettings, CreateRequest, Role, Session } from "@trophybase/core";
+import type { CompSettings, CreateRequest, Id, Role, Session } from "@trophybase/core";
 import { bearer, CompStore, createComp, errorResponse, handleComp, HttpError, linkHub, openAsOwner, sha256 } from "@trophybase/core/server";
 import type { Sql } from "@trophybase/core/server";
 import type { Env } from "./index.ts";
@@ -44,9 +44,16 @@ export class Competition extends DurableObject<Env> {
     return { code: this.store.meta("code")!, name: this.store.doc<CompSettings>("comp", "main")?.data?.name ?? "", createdAt: this.store.createdAt() };
   }
 
-  /** For the account that put this here. Null when nobody in it is an owner. */
-  async openAsOwner(): Promise<Session | null> {
-    return this.store.exists() ? openAsOwner(this.store, "Opened from the account page") : null;
+  /** For the account that put this here. Null when `owner` is no owner any more. */
+  async openAsOwner(owner: Id, account: Id): Promise<Session | null> {
+    return this.store.exists() ? openAsOwner(this.store, owner, account) : null;
+  }
+
+  /** End what that account opened. A little slack, because no two clocks agree. */
+  endSessionsOfAccount(account: Id, before: number): void {
+    if (!this.store.exists()) return;
+    this.store.endSessionsOfAccount(account, before + 2000);
+    this.poke();
   }
 
   /** Delete everything. From then on this answers like a competition that never was. */

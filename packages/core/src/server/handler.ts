@@ -19,7 +19,7 @@ import type {
   SyncRequest,
 } from "../protocol.ts";
 import { CONFIG_ENTITIES, ROLES } from "../types.ts";
-import type { Cred, Entity, Member, PublishedResults, Role } from "../types.ts";
+import type { Cred, Entity, Id, Member, PublishedResults, Role } from "../types.ts";
 import { bearer, HttpError, json, readBody } from "./http.ts";
 import { checkPassword, hashPassword, hex, sameText, sha256 } from "./secrets.ts";
 import type { CompStore } from "./store.ts";
@@ -73,17 +73,16 @@ export async function createComp(store: CompStore, compId: string, r: CreateRequ
 }
 
 /**
- * A session for the owner of this competition, for whoever put it here. The first owner may have
- * been removed or demoted since, and stays that way: then it is another one, or nobody.
+ * A session for the account that put this competition here, as the owner it was then. Null when that
+ * person is no owner any more: being removed must hold, whatever door they come in by.
  */
-export async function openAsOwner(store: CompStore, label: string): Promise<Session | null> {
-  const owner = store.owners()[0];
-  return owner === undefined ? null : startSession(store, owner, label);
+export async function openAsOwner(store: CompStore, owner: Id, account: Id): Promise<Session | null> {
+  return store.access(owner)?.me.role === "owner" ? startSession(store, owner, "Opened from the account page", account) : null;
 }
 
-async function startSession(store: CompStore, memberId: string, label: string): Promise<Session> {
+async function startSession(store: CompStore, memberId: string, label: string, account?: Id): Promise<Session> {
   const token = newToken();
-  store.addSession(await sha256(token), memberId, label);
+  store.addSession(await sha256(token), memberId, label, account);
   const access = store.access(memberId)!;
   return { token, compId: store.meta("id")!, code: store.meta("code")!, name: access.settings.name, me: access.me };
 }

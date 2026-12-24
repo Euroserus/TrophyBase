@@ -8,6 +8,8 @@ import type { Env } from "./index.ts";
 
 /** Asking every competition for its name wakes each of them, so not all at the same time. */
 const AT_ONCE = 40;
+const SWEEP = 24 * 60 * 60_000;
+const RETRY = 10 * 60_000;
 
 /** Organisers' accounts: who may put a competition on this server, and who decides that. */
 export class Accounts extends DurableObject<Env> {
@@ -16,6 +18,36 @@ export class Accounts extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = new AccountStore(durableSql(ctx.storage));
+    void ctx.blockConcurrencyWhile(async () => {
+      if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(Date.now() + SWEEP);
+    });
+  }
+
+  /** Once a day, and sooner when a competition could not be told to end somebody's session. */
+  override async alarm(): Promise<void> {
+    this.store.sweep(new Set(Object.keys(await registry(this.env).counts())));
+    await this.ctx.storage.setAlarm(Date.now() + SWEEP);
+    await this.settle();
+  }
+
+  private async settle(): Promise<void> {
+    for (const owed of this.store.owed()) {
+      try {
+        const comps = await registry(this.env).comps(owed.account);
+        let failed: PromiseRejectedResult | undefined;
+        for (let i = 0; i < comps.length; i += AT_ONCE) {
+          const some = comps.slice(i, i + AT_ONCE).map((c) => competition(this.env, c.id).endSessionsOfAccount(owed.account, owed.before));
+          failed ??= (await Promise.allSettled(some)).find((r) => r.status === "rejected");
+        }
+        if (failed) throw failed.reason;
+        // Only now, because this is how they are found.
+        if (!this.store.get(owed.account)) await registry(this.env).disown(owed.account);
+        this.store.settled(owed);
+      } catch (e) {
+        console.error("Could not end every session of an account, trying again later:", e);
+        await this.ctx.storage.setAlarm(Date.now() + RETRY);
+      }
+    }
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -42,6 +74,7 @@ export class Accounts extends DurableObject<Env> {
     return {
       ip: request.headers.get("cf-connecting-ip") ?? "unknown",
       setupKey: env.SETUP_KEY,
+      limits: { signups: Number(env.SIGNUPS_PER_HOUR) || undefined, pcs: Number(env.PCS_PER_HOUR) || undefined },
       google:
         env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
           ? {
@@ -67,13 +100,16 @@ export class Accounts extends DurableObject<Env> {
           return out.sort((a, b) => b.createdAt - a.createdAt);
         },
         counts: async () => registry(env).counts(),
-        open: async (id) => (await competition(env, id).openAsOwner()) as Session | null,
+        open: async (id, account) => {
+          const owner = await registry(env).ownerOf(id);
+          return owner ? ((await competition(env, id).openAsOwner(owner, account)) as Session | null) : null;
+        },
         remove: async (id) => {
           // In this order: if it breaks off, the code is still listed and it can be done again.
           await competition(env, id).wipe();
           await registry(env).forget(id);
         },
-        disown: async (account) => registry(env).disown(account),
+        settle: () => this.settle(),
       },
     };
   }

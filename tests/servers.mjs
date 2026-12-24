@@ -20,7 +20,8 @@ async function ready(server, base) {
   for (let i = 0; i < 300; i++) {
     if (server.child.exitCode !== null) break;
     try {
-      if ((await fetch(`${base}/api/health`)).ok) return;
+      // Any answer will do: a server under another name sends us elsewhere.
+      if ((await fetch(`${base}/api/health`, { redirect: "manual" })).status < 400) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -49,11 +50,11 @@ function withMail(data) {
 }
 
 /** Giving EMAIL_FROM among the vars also switches emails on. They end up in files, named in the log. */
-export async function startCloud(port = 8799, data = tempDir(), vars = {}) {
+export async function startCloud(port = 8799, data = tempDir(), vars = {}, host = `127.0.0.1:${port}`) {
   const extra = Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`]);
   const server = run(
     process.execPath,
-    [join(root, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(port), "--host", `127.0.0.1:${port}`, "--persist-to", data, "--show-interactive-dev-session=false", ...(vars.EMAIL_FROM ? withMail(data) : []), ...extra],
+    [join(root, "node_modules/wrangler/bin/wrangler.js"), "dev", "--port", String(port), "--host", host, "--persist-to", data, "--show-interactive-dev-session=false", ...(vars.EMAIL_FROM ? withMail(data) : []), ...extra],
     { cwd: join(root, "apps/cloud"), env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } },
   );
   const base = `http://127.0.0.1:${port}`;

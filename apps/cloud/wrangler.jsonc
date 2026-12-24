@@ -14,8 +14,9 @@
   "assets": {
     "directory": "../web/dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": true
+    // The Worker adds headers to every page and redirects to https. Files that never need either are
+    // left out, because each visit to the Worker counts.
+    "run_worker_first": ["/*", "!/assets/*", "!/home/*", "!/icon*", "!/manifest.webmanifest", "!/sw.js"]
   },
   "durable_objects": {
     "bindings": [

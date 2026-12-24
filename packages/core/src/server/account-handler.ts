@@ -1,4 +1,4 @@
-import { MIN_ACCOUNT_PASSWORD } from "../account.ts";
+import { MIN_ACCOUNT_PASSWORD, safePath } from "../account.ts";
 import type { AccountState, AccountStatus, AdminAccount, AdminComp, DevicePoll, DeviceStart, OnlineComp } from "../account.ts";
 import type { Session } from "../protocol.ts";
 import type { Cred, Id } from "../types.ts";
@@ -21,6 +21,8 @@ export interface AccountServices {
   /** Where the request came from, for slowing down guesses. */
   ip: string;
   setupKey?: string;
+  /** For the whole server in an hour. */
+  limits?: { signups?: number; pcs?: number };
   google?: GoogleConfig;
   mail?: (mail: Mail) => Promise<void>;
   /** Keep working on something after the answer has gone out. */
@@ -28,11 +30,11 @@ export interface AccountServices {
   comps: {
     list(account?: Id): Promise<(OnlineComp & { account: Id | null })[]>;
     counts(): Promise<Record<Id, number>>;
-    /** Null when nobody there is an owner any more, or not yet. */
-    open(id: Id): Promise<Session | null>;
+    /** As the owner who put it here. Null when that person is no owner there any more, or not yet. */
+    open(id: Id, account: Id): Promise<Session | null>;
     remove(id: Id): Promise<void>;
-    /** Leave this account's competitions without an account. */
-    disown(account: Id): Promise<void>;
+    /** Work off what the store owes: end the sessions that `open` made for these accounts. */
+    settle(): Promise<void>;
   };
 }
 
@@ -59,25 +61,21 @@ export function normalEmail(given: unknown): string | null {
   return EMAIL.test(lower) ? lower : null;
 }
 
-/** A path on this site to go to afterwards, never another site. */
-export function safeNext(given: string | null, fallback = "/account"): string {
-  // Browsers drop tabs and newlines and read \ as /, so "/\t/evil.example" is an address elsewhere.
-  const plain = /^\/(?![/\\])[^\\\s\x00-\x1f\x7f]*$/;
-  if (!given || given.length > 500 || !plain.test(given)) return fallback;
-  const url = new URL(given, "https://here.invalid");
-  const path = url.pathname + url.search + url.hash;
-  // Again, because "/.//evil.example" only turns into "//evil.example" once it is resolved.
-  return url.origin === "https://here.invalid" && plain.test(path) && !path.startsWith("/api/") ? path : fallback;
-}
-
-/** One entry per household or office: whoever has one IPv6 address has billions. */
-export function network(ip: string): string {
-  if (!ip.includes(":") || ip.includes(".")) return ip;
+/**
+ * Where a try is counted. Whoever has one IPv6 address has billions, so it is their network: the /64
+ * of one connection, and more loosely the /48 that a provider hands to one customer.
+ */
+export function places(what: string, ip: string): Bucket[] {
+  if (!ip.includes(":") || ip.includes(".")) return [[`${what}:${ip}`, 20]];
   const [head = "", tail] = ip.split("::");
   const left = head.split(":").filter(Boolean);
   const right = (tail ?? "").split(":").filter(Boolean);
-  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
-  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "").toLowerCase()).join(":")}::/64`;
+  const all = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  const groups = all.map((g) => g.replace(/^0+(?=.)/, "").toLowerCase());
+  return [
+    [`${what}:${groups.slice(0, 4).join(":")}::/64`, 20],
+    [`${what}:${groups.slice(0, 3).join(":")}::/48`, 100],
+  ];
 }
 
 function line(given: unknown, max: number, what: string): string {
@@ -91,6 +89,11 @@ function personName(given: unknown): string {
   return name;
 }
 const about = (given: unknown) => line(given, 300, "This");
+
+/** What a PC calls itself. Anybody can send one, so there is no room in it for a message. */
+export function computerName(given: unknown): string {
+  return String(given ?? "").replace(/[^A-Za-z0-9 .-]+/g, " ").replace(/ +/g, " ").trim().slice(0, 40).trim() || "Unnamed PC";
+}
 
 function newPassword(p: unknown): string {
   if (typeof p !== "string" || p.length < MIN_ACCOUNT_PASSWORD || p.length > 200) {
@@ -185,9 +188,8 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
   const body = post ? await readJson(request) : {};
 
   const cookies: string[] = [];
-  const ip = network(s.ip);
-  const guess: Bucket = [`guess:${ip}`, 20];
-  const make: Bucket = [`make:${ip}`, 20];
+  const guess = places("guess", s.ip);
+  const make = places("make", s.ip);
   const byEmail = (email: string | null): Bucket => [`email:${email ?? ""}`, 5];
 
   /** Looked up again after every wait, because it may have ended meanwhile. */
@@ -232,12 +234,18 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     return [token, await sha256(token)];
   };
 
+  /** After the #, which browsers keep to themselves, so that the secret is in nobody's log. */
+  const secretLink = (page: string, token: string): string => `${url.origin}/${page}#token=${token}`;
+
+  /** Out of the competitions too, where this account opened them. What fails now is tried again later. */
+  const leaveComps = (): Promise<void> => s.comps.settle().catch((e) => console.error("Could not end every session:", e));
+
   /** Emails never hold anything the person typed, or signing up would send strangers' words to anyone. */
   const send = async (kind: "reset" | "verify", account: AccountRow): Promise<void> => {
     try {
       const [token, hash] = await freshToken();
-      store.addLink(hash, kind, account.id, true);
-      await s.mail!({ to: account.email, ...letter(kind, `${url.origin}/${kind}?token=${token}`) });
+      store.addLink(hash, kind, account.id, null);
+      await s.mail!({ to: account.email, ...letter(kind, secretLink(kind, token)) });
     } catch (e) {
       // The account is there either way; an administrator can make a link by hand.
       console.error(`Could not send the ${kind} email:`, (e as { code?: string })?.code ?? "", e);
@@ -257,11 +265,14 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       const email = normalEmail(body.email);
       if (!email) throw new HttpError(400, "bad-email", "That is not an email address.");
       const password = newPassword(body.password);
-      store.attempt(make);
+      store.attempt(...make);
+      const taken = () => new HttpError(409, "email-taken", "There is already an account with that address. Sign in instead.");
+      if (store.byEmail(email)) throw taken();
+      store.oneOf("signup", s.limits?.signups ?? 60, "Very many people are signing up right now. Try again in a few minutes, or sign in with Google if that is offered.");
       const pass = JSON.stringify(await hashPassword(password));
       const [token, hash] = await freshToken();
       const account = store.add({ email, name, about: text, verified: 0, google: null, pass });
-      if (!account) throw new HttpError(409, "email-taken", "There is already an account with that address. Sign in instead.");
+      if (!account) throw taken();
       signIn(token, hash, account.id);
       if (s.mail) s.later(send("verify", account));
       return state(store.get(account.id));
@@ -270,7 +281,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     case "POST signin": {
       const email = normalEmail(body.email);
       const password = String(body.password ?? "");
-      store.attempt(guess, byEmail(email));
+      store.attempt(...guess, byEmail(email));
       const known = email ? store.byEmail(email) : null;
       // Without a password to check, spend the same time, so that addresses cannot be guessed.
       const right = known?.pass ? await checkPassword(password, cred(known.pass)) : (await hashPassword(password), false);
@@ -279,7 +290,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       if (!right || !account || account.pass !== known.pass) {
         throw new HttpError(401, "wrong-login", "That email and password do not match.");
       }
-      store.refund(guess);
+      store.refund(...guess);
       store.forgive(byEmail(email));
       if (account.status === "blocked") throw blocked();
       signIn(token, hash, account.id);
@@ -309,26 +320,32 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       const before = need();
       if (before.pass) {
         const tries = byEmail(before.email);
-        store.attempt(guess, tries);
+        store.attempt(...guess, tries);
         if (!(await checkPassword(String(body.current ?? ""), cred(before.pass)))) {
           throw new HttpError(403, "wrong-password", "That is not your current password.");
         }
-        store.refund(guess);
+        store.refund(...guess);
         store.forgive(tries);
       }
       const pass = JSON.stringify(await hashPassword(password));
+      const [token, hash] = await freshToken();
       const now = need();
       if (now.pass !== before.pass) throw new HttpError(409, "changed", "The password was changed somewhere else just now.");
       store.dropLinks(now.id, "reset");
-      store.endOtherSessions(now.id, caller.hash!);
-      return state(store.change(now.id, { pass }));
+      store.endSessions(now.id);
+      store.oweSignOut(now.id);
+      const changed = store.change(now.id, { pass });
+      // This browser goes on with a new token: somebody may have a copy of the old one.
+      signIn(token, hash, now.id);
+      await leaveComps();
+      return state(changed);
     }
 
     case "POST forgot": {
       if (!s.mail) throw new HttpError(404, "no-mail", "This server cannot send emails. Ask an administrator for a link instead.");
       const email = normalEmail(body.email);
       if (!email) throw new HttpError(400, "bad-email", "That is not an email address.");
-      store.attempt(make, [`mail:${email}`, 3]);
+      store.attempt(...make, [`mail:${email}`, 3]);
       const account = store.byEmail(email);
       // A moment later, so that the answer takes as long as it does for an address nobody has.
       if (account && account.status !== "blocked") s.later(new Promise((ok) => setTimeout(ok, 50)).then(() => send("reset", account)));
@@ -337,7 +354,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
 
     case "POST reset": {
       const password = newPassword(body.password);
-      store.attempt(guess);
+      store.attempt(...guess);
       const link = await sha256(String(body.token ?? ""));
       if (!store.link(link, "reset")) throw badLink();
       const pass = JSON.stringify(await hashPassword(password));
@@ -347,20 +364,22 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       const account = found && store.get(found.account);
       if (!account) throw badLink();
       if (account.status === "blocked") throw blocked();
-      store.refund(guess);
+      store.refund(...guess);
       // Whoever had the old password is out, with any PC they linked.
       store.signOutEverywhere(account.id);
-      store.change(account.id, { pass, ...(found.emailed ? { verified: 1 } : {}) });
+      store.change(account.id, { pass, ...(found.maker ? {} : { verified: 1 }) });
       store.forgive(byEmail(account.email));
       signIn(token, hash, account.id);
-      return state(store.get(account.id));
+      const changed = store.get(account.id);
+      await leaveComps();
+      return state(changed);
     }
 
     case "POST verify": {
-      store.attempt(guess);
+      store.attempt(...guess);
       const link = store.link(await sha256(String(body.token ?? "")), "verify");
       if (!link) throw badLink();
-      store.refund(guess);
+      store.refund(...guess);
       // Opening the email is not enough. Otherwise somebody could sign up with your address, you
       // would click the link, and their password would count as yours.
       const account = me();
@@ -374,17 +393,17 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     case "POST setup": {
       if (!s.setupKey) throw new HttpError(403, "no-setup", "This server has no setup key.");
       const tries: Bucket = [`setup:${need().id}`, 5];
-      store.attempt(guess, tries);
+      store.attempt(...guess, tries);
       const right = sameText(await sha256(String(body.key ?? "").trim()), await sha256(s.setupKey.trim()));
       const account = need();
       if (!right) {
         store.note(account, "tried a wrong setup key");
         throw new HttpError(403, "wrong-key", "That is not the setup key of this server.");
       }
-      store.refund(guess);
+      store.refund(...guess);
       store.forgive(tries);
       store.note(account, "used the setup key to become an administrator");
-      return state(store.change(account.id, { status: "approved", admin: 1 }));
+      return state(store.change(account.id, { status: "approved", admin: 1, approved: account.approved ?? store.now() }));
     }
 
     case "GET comps": {
@@ -398,8 +417,16 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       if (!(await s.comps.list(account.id)).some((c) => c.id === path[1])) {
         throw new HttpError(404, "no-comp", "That is not one of your competitions.");
       }
-      const session = await s.comps.open(path[1]!);
-      if (!session) throw new HttpError(409, "no-owner", "Nobody in this competition is an owner yet. If a PC is still copying it here, try again in a minute.");
+      const session = await s.comps.open(path[1]!, account.id);
+      if (!session) {
+        throw new HttpError(409, "no-owner", "Your account cannot open this one. Sign in with the competition's code, and your username and password there.");
+      }
+      // The password may have changed while the competition was answering. Then this must not remain.
+      if (me()?.id !== account.id) {
+        store.oweSignOut(account.id);
+        await leaveComps();
+        throw signedOut();
+      }
       return answer(session satisfies Session);
     }
 
@@ -422,19 +449,20 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
   function pairing(given: unknown): { label: string; created: number; code: string; account: AccountRow } {
     const account = need();
     const tries: Bucket = [`code:${account.id}`, 10];
-    store.attempt(guess, tries);
+    store.attempt(...guess, tries);
     const letters = String(given ?? "").toUpperCase().replace(/[^A-Z]/g, "");
     const found = letters.length === 8 ? store.pairing(`${letters.slice(0, 4)}-${letters.slice(4)}`) : null;
     if (!found) throw new HttpError(404, "no-code", "That code is not waiting any more. Start again on the PC.");
-    store.refund(guess);
+    store.refund(...guess);
     store.refund(tries);
     return { ...found, account };
   }
 
   async function device(): Promise<unknown> {
     if (path[1] === "start") {
-      const label = line(String(body.label ?? "").slice(0, 200), 200, "The label").slice(0, 60) || "Scoring PC";
-      store.attempt(make);
+      store.attempt(...make);
+      store.oneOf("pc", s.limits?.pcs ?? 300, "Very many PCs are asking right now. Try again in a few minutes.");
+      const label = computerName(body.label);
       const [deviceCode, hash] = await freshToken();
       let userCode: string;
       do userCode = shortCode();
@@ -442,7 +470,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       return {
         deviceCode,
         userCode,
-        url: `${url.origin}/link?code=${userCode}`,
+        url: `${url.origin}/link`,
         expiresAt: store.now() + PAIRING_LIFE,
         interval: POLL_SECONDS,
       } satisfies DeviceStart;
@@ -464,7 +492,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
 
   async function googleStart(): Promise<Response> {
     if (!s.google || !isPrivate(url)) return goTo("/account?error=google");
-    const flow = newFlow(safeNext(url.searchParams.get("next")));
+    const flow = newFlow(safePath(url.searchParams.get("next")) ?? "/account");
     cookies.push(setCookie(url, "tb-google", packFlow(flow), 10 * MINUTE));
     return goTo(await googleUrl(s.google, flow, `${url.origin}/api/account/google/callback`));
   }
@@ -475,16 +503,17 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
     try {
       const code = url.searchParams.get("code");
       if (!s.google || !flow || !code) throw new Error(`no ${!s.google ? "setup" : !flow ? "matching state" : `code: ${url.searchParams.get("error")}`}`);
-      store.attempt(guess);
+      store.attempt(...guess);
       const person = await googlePerson(s.google, flow, code, `${url.origin}/api/account/google/callback`, store.now());
       const email = normalEmail(person.email);
       if (!email) throw new Error("the address cannot be used");
       const [token, hash] = await freshToken();
       const account = fromGoogle(person.sub, email, person.name);
-      store.refund(guess);
+      store.refund(...guess);
+      if (store.owed().some((o) => o.account === account.id)) await leaveComps();
       if (account.status === "blocked") return goTo("/account?error=blocked");
       signIn(token, hash, account.id);
-      return goTo(safeNext(flow.next));
+      return goTo(safePath(flow.next) ?? "/account");
     } catch (e) {
       console.warn("Google sign-in failed:", e instanceof Error ? e.message : e);
       return goTo("/account?error=google");
@@ -533,6 +562,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
 
     if (what === "accounts" && !verb) {
       const changed = update(needAdmin(), target());
+      if (changed.status === "blocked") await leaveComps();
       return view(changed, await s.comps.counts());
     }
     if (what === "accounts" && verb === "reset-link") {
@@ -540,9 +570,9 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       const by = needAdmin();
       const account = target();
       if (account.status === "blocked") throw new HttpError(409, "blocked", "This account is blocked. Unblock it first.");
-      const expiresAt = store.addLink(hash, "reset", account.id, false);
+      const expiresAt = store.addLink(hash, "reset", account.id, by.id);
       store.note(by, `made a password link for ${called(account)}`);
-      return { url: `${url.origin}/reset?token=${token}`, expiresAt };
+      return { url: secretLink("reset", token), expiresAt };
     }
     if (what === "accounts" && verb === "delete") {
       const by = needAdmin();
@@ -550,7 +580,7 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       if (account.id === by.id) throw new HttpError(409, "yourself", "You cannot delete your own account. Ask another administrator.");
       store.remove(account.id);
       store.note(by, `deleted the account of ${called(account)}`);
-      await s.comps.disown(account.id);
+      await leaveComps();
       return { ok: true };
     }
     if (what === "comps" && verb === "delete") {
@@ -580,12 +610,13 @@ export async function handleAccount(store: AccountStore, request: Request, s: Ac
       throw new HttpError(409, "yourself", "You cannot block or demote yourself. Ask another administrator.");
     }
     if (status === "blocked") store.signOutEverywhere(account.id);
+    if (!rights) store.dropLinksBy(account.id);
     if (status !== account.status) {
       const verb = { pending: "took back the approval of", approved: account.status === "blocked" ? "unblocked" : "approved", blocked: "blocked" }[status];
       store.note(by, `${verb} ${called(account)}`);
     }
     if (rights !== !!account.admin) store.note(by, rights ? `made ${called(account)} an administrator` : `took administrator rights from ${called(account)}`);
-    return store.change(account.id, { status, admin: rights ? 1 : 0 });
+    return store.change(account.id, { status, admin: rights ? 1 : 0, approved: account.approved ?? (status === "approved" ? store.now() : null) });
   }
 }
 

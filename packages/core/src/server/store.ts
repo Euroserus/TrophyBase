@@ -96,14 +96,6 @@ export class CompStore {
     return this.sql.all(`SELECT doc FROM docs WHERE entity = ?`, entity).map((r) => JSON.parse(r.doc as string) as Doc<T>);
   }
 
-  /** Everyone who is an owner now, whoever has been here longest first. */
-  owners(): Id[] {
-    return this.sql
-      .all(`SELECT key, MIN(seq) AS first FROM events WHERE entity = 'member' GROUP BY key ORDER BY first`)
-      .map((r) => r.key as Id)
-      .filter((id) => this.access(id)?.me.role === "owner");
-  }
-
   createdAt(): number {
     return Number(this.sql.all(`SELECT received FROM events ORDER BY seq LIMIT 1`)[0]?.received ?? 0);
   }
@@ -325,8 +317,9 @@ export class CompStore {
     });
   }
 
-  addSession(hash: string, member: Id, label: string): void {
-    this.write("session", hash, { member, label: label.slice(0, 80) } satisfies SignedIn, member);
+  /** `account` when somebody came in through their account on the website instead of a password. */
+  addSession(hash: string, member: Id, label: string, account?: Id): void {
+    this.write("session", hash, { member, label: label.slice(0, 80), ...(account ? { account } : {}) } satisfies SignedIn, member);
   }
 
   /** A link to another copy is only good here, so it stays out of the shared log. */
@@ -347,6 +340,13 @@ export class CompStore {
   /** Sign a person out everywhere. */
   endSessionsOf(member: Id, by: Id): void {
     for (const d of this.docsOf<SignedIn>("session")) if (d.data?.member === member) this.write("session", d.key, null, by);
+  }
+
+  /** End what an account on the website opened up to then. Sign-ins with a password stay. */
+  endSessionsOfAccount(account: Id, before: number): void {
+    for (const d of this.docsOf<SignedIn>("session")) {
+      if (d.data?.account === account && d.at <= before) this.write("session", d.key, null, d.data.member);
+    }
   }
 
   /** Milliseconds until this name may try again. */

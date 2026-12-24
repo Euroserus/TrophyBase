@@ -7,6 +7,8 @@ import type { Sql } from "./store.ts";
 export const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** Accounts that nobody approved in this time go. Whoever made one can always make another. */
+const PENDING_LIFE = 30 * DAY;
 export const SESSION_LIFE = 90 * DAY;
 const RESET_LIFE = DAY;
 const VERIFY_LIFE = 2 * DAY;
@@ -24,14 +26,17 @@ const SCHEMA = [
      google TEXT UNIQUE,
      pass TEXT,
      created INTEGER NOT NULL,
+     approved INTEGER,
      seen INTEGER) WITHOUT ROWID`,
+  // Accounts whose sessions inside competitions still have to be ended.
+  `CREATE TABLE IF NOT EXISTS owed (account TEXT PRIMARY KEY, before INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account)`,
   `CREATE TABLE IF NOT EXISTS devices (
      hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, account TEXT NOT NULL, label TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS devices_account ON devices (account)`,
   `CREATE TABLE IF NOT EXISTS links (
-     hash TEXT PRIMARY KEY, kind TEXT NOT NULL, account TEXT NOT NULL, emailed INTEGER NOT NULL, expires INTEGER NOT NULL) WITHOUT ROWID`,
+     hash TEXT PRIMARY KEY, kind TEXT NOT NULL, account TEXT NOT NULL, maker TEXT, expires INTEGER NOT NULL) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS pairings (
      hash TEXT PRIMARY KEY,
      code TEXT NOT NULL UNIQUE,
@@ -58,6 +63,8 @@ export interface AccountRow {
   /** Salt, iterations and hash, as JSON. */
   pass: string | null;
   created: number;
+  /** When they were first approved, if ever. */
+  approved: number | null;
   seen: number | null;
 }
 
@@ -160,12 +167,14 @@ export class AccountStore {
   remove(id: Id): void {
     this.sql.transaction(() => {
       this.signOutEverywhere(id);
+      this.dropLinksBy(id);
       this.sql.all(`DELETE FROM accounts WHERE id = ?`, id);
     });
   }
 
   /** Ends every session and linked PC, and anything that could start a new one. */
   signOutEverywhere(id: Id): void {
+    this.oweSignOut(id);
     for (const table of ["sessions", "devices", "links", "pairings"]) this.sql.all(`DELETE FROM ${table} WHERE account = ?`, id);
   }
 
@@ -189,8 +198,8 @@ export class AccountStore {
     this.sql.all(`DELETE FROM sessions WHERE hash = ?`, hash);
   }
 
-  endOtherSessions(account: Id, keep: string): void {
-    this.sql.all(`DELETE FROM sessions WHERE account = ? AND hash <> ?`, account, keep);
+  endSessions(account: Id): void {
+    this.sql.all(`DELETE FROM sessions WHERE account = ?`, account);
   }
 
   /** The account a linked PC acts for. */
@@ -221,16 +230,49 @@ export class AccountStore {
     return account;
   }
 
-  /** `emailed` is remembered because only a link that went to the address proves whose it is. */
-  addLink(hash: string, kind: "reset" | "verify", account: Id, emailed: boolean): number {
+  /** Remembered until every competition has been told, in case one cannot be reached now. */
+  oweSignOut(id: Id): void {
+    this.sql.all(`INSERT INTO owed (account, before) VALUES (?, ?) ON CONFLICT (account) DO UPDATE SET before = excluded.before`, id, this.now());
+  }
+
+  owed(): { account: Id; before: number }[] {
+    return this.sql.all(`SELECT account, before FROM owed`) as unknown as { account: Id; before: number }[];
+  }
+
+  settled({ account, before }: { account: Id; before: number }): void {
+    this.sql.all(`DELETE FROM owed WHERE account = ? AND before = ?`, account, before);
+  }
+
+  /** Clear out what nobody needs any more. `busy` accounts have competitions here. */
+  sweep(busy: ReadonlySet<Id>): void {
+    const now = this.now();
+    for (const table of ["sessions", "links", "pairings"]) this.sql.all(`DELETE FROM ${table} WHERE expires <= ?`, now);
+    this.sql.all(`DELETE FROM attempts WHERE at < ?`, now - DAY);
+    const stale = this.sql.all(`SELECT id FROM accounts WHERE status = 'pending' AND approved IS NULL AND created <= ?`, now - PENDING_LIFE);
+    for (const { id } of stale as { id: Id }[]) if (!busy.has(id)) this.remove(id);
+  }
+
+  /**
+   * `maker` is the administrator who passes the link on, or null when it was emailed. Only an emailed
+   * one proves whose the address is, and one from an administrator is worth no more than they are.
+   */
+  addLink(hash: string, kind: "reset" | "verify", account: Id, maker: Id | null): number {
     const expires = this.now() + (kind === "reset" ? RESET_LIFE : VERIFY_LIFE);
     this.sql.all(`DELETE FROM links WHERE expires <= ?`, this.now());
-    this.sql.all(`INSERT INTO links (hash, kind, account, emailed, expires) VALUES (?, ?, ?, ?, ?)`, hash, kind, account, emailed ? 1 : 0, expires);
+    this.sql.all(`INSERT INTO links (hash, kind, account, maker, expires) VALUES (?, ?, ?, ?, ?)`, hash, kind, account, maker, expires);
     return expires;
   }
 
-  link(hash: string, kind: "reset" | "verify"): { account: Id; emailed: number } | null {
-    return this.one(`SELECT account, emailed FROM links WHERE hash = ? AND kind = ? AND expires > ?`, hash, kind, this.now());
+  link(hash: string, kind: "reset" | "verify"): { account: Id; maker: Id | null } | null {
+    const link = this.one<{ account: Id; maker: Id | null }>(`SELECT account, maker FROM links WHERE hash = ? AND kind = ? AND expires > ?`, hash, kind, this.now());
+    if (!link?.maker) return link;
+    const maker = this.get(link.maker);
+    return maker?.admin && maker.status === "approved" ? link : null;
+  }
+
+  /** Links this account made for others, now that it is no administrator any more. */
+  dropLinksBy(maker: Id): void {
+    this.sql.all(`DELETE FROM links WHERE maker = ?`, maker);
   }
 
   dropLinks(account: Id, kind: "reset" | "verify"): void {
@@ -310,13 +352,32 @@ export class AccountStore {
     this.sql.all(`DELETE FROM attempts WHERE at < ?`, now - DAY);
   }
 
-  /** That try was right, so it does not count. Wrong ones from the same place still do. */
-  refund([who, free]: Bucket): void {
+  /**
+   * One of at most `max` in an hour for the whole server, whoever asks. Room comes back bit by bit, so
+   * after a flood the next person waits a minute and not an hour.
+   */
+  oneOf(what: string, max: number, message: string): void {
+    const now = this.now();
+    const old = this.one<{ fails: number; at: number }>(`SELECT * FROM attempts WHERE who = ?`, `all:${what}`);
+    const used = old ? Math.max(0, old.fails - ((now - old.at) * max) / HOUR) : 0;
+    if (used + 1 > max) throw new HttpError(429, "busy", message);
     this.sql.all(
-      `UPDATE attempts SET until = CASE WHEN fails - 1 < ? THEN 0 ELSE until END, fails = MAX(0, fails - 1) WHERE who = ?`,
-      free,
-      who,
+      `INSERT INTO attempts (who, fails, until, at) VALUES (?, ?, 0, ?) ON CONFLICT (who) DO UPDATE SET fails = excluded.fails, at = excluded.at`,
+      `all:${what}`,
+      used + 1,
+      now,
     );
+  }
+
+  /** That try was right, so it does not count. Wrong ones from the same place still do. */
+  refund(...buckets: Bucket[]): void {
+    for (const [who, free] of buckets) {
+      this.sql.all(
+        `UPDATE attempts SET until = CASE WHEN fails - 1 < ? THEN 0 ELSE until END, fails = MAX(0, fails - 1) WHERE who = ?`,
+        free,
+        who,
+      );
+    }
   }
 
   forgive([who]: Bucket): void {

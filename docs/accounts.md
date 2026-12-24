@@ -16,9 +16,12 @@ Anyone can use the desktop app on its own without an account. Creating a competi
 - **Google meets an existing account with the same address.** If that account was not verified, whoever made it never proved the address is theirs. The Google sign-in takes it over: password removed, all its sessions and linked PCs ended, `verified` set. If it was verified, Google is simply added.
 - The first administrator enters the **setup key** (`SETUP_KEY`) on the account page once signed in. That approves the account and makes it admin. It keeps working later, as the way back in if every admin is lost, and wrong tries are slowed down.
 - An admin cannot block, demote or delete themselves, so one always remains.
+- Sessions in competitions that were opened from the account page end with a new password, a takeover, a block or the end of the account. Sign-ins with a competition password are not touched. A competition that cannot be reached just then is tried again every ten minutes.
+- A password link from an administrator is worth no more than its maker: it stops working when they are blocked, demoted or deleted.
+- At most 60 people can sign up with a password and 300 PCs can ask for a code in an hour, all together (`SIGNUPS_PER_HOUR`, `PCS_PER_HOUR`). Room comes back every minute, and Google sign-in does not count. Accounts that nobody approved within 30 days are deleted.
 - Blocking ends all sessions and linked PCs. Competitions already on the server keep working: a block must never cost anybody their scores.
 - Every admin action and setup-key use goes into a log, wrong keys too.
-- Wrong tries are counted per email address and per place (one IPv4 address, or one IPv6 /64). After 5 for an email address or 20 for a place there is a wait of 30 seconds, doubling to at most 15 minutes. Twenty sign-ups, code requests or forgotten passwords in an hour from one place count the same way.
+- Wrong tries are counted per email address and per place (one IPv4 address, or one IPv6 /64). A provider hands out IPv6 by the /48, which gets 100. After 5 for an email address or 20 for a place there is a wait of 30 seconds, doubling to at most 15 minutes. Twenty sign-ups, code requests or forgotten passwords in an hour from one place count the same way.
 - A password link signs out every session and linked PC. Changing the password signs out the other sessions, and PCs stay linked.
 
 ## Server
@@ -42,7 +45,7 @@ Types are in `packages/core/src/account.ts`. Errors look like everywhere else: `
 | `POST /api/account/verify` | `{ token }` → `AccountState`. Only while signed in to that account, else 401 `signed-out`: a stranger who signed up with your address must not become verified because you clicked the link. |
 | `POST /api/account/setup` | `{ key }` → `AccountState`, now admin |
 | `GET /api/account/comps` | → `OnlineComp[]` this account created |
-| `POST /api/account/comps/:id/open` | → `Session` as the competition's owner |
+| `POST /api/account/comps/:id/open` | → `Session` as the owner who created or uploaded it, while that member still is an owner. Otherwise 409 `no-owner`: being removed from a competition must hold. |
 | `POST /api/account/device/start` | `{ label }` → `DeviceStart`. No sign-in needed: a PC calls this. |
 | `POST /api/account/device/poll` | `{ deviceCode }` → `DevicePoll` |
 | `GET /api/account/device?code=ABCD-EFGH` | → `{ label, createdAt }` for the confirmation page |
@@ -63,17 +66,17 @@ Types are in `packages/core/src/account.ts`. Errors look like everywhere else: `
 
 ## Scoring PC
 
-The app cannot show Google's sign-in inside its own window (Google refuses), so it links like a TV does: it shows a short code, opens the browser at `/link?code=…`, and waits.
+The app cannot show Google's sign-in inside its own window (Google refuses), so it links like a TV does: it shows a short code, opens the browser at `/link`, and waits. The person types the code there. It is never part of a link, and the page ignores one in the address: anybody can ask for a code, so a link that fills it in would let a stranger's PC in with one careless click. For the same reason a PC's name is at most 40 plain letters, digits, spaces, dashes and dots, shown as what the PC calls itself.
 
 | Request | Body → answer |
 | --- | --- |
 | `GET /hub/account` | → `HubAccount` |
 | `POST /hub/account/start` | `{ url }` → `HubAccount`, with `waiting` set; the hub opens the browser and polls |
 | `POST /hub/account/signout` | → `HubAccount` |
-| `POST /hub/upload` | `{ compId, url }`, using the linked account → `{ ok }` |
+| `POST /hub/upload` | `{ compId, url, owner }`, using the linked account → `{ ok }`. `owner` is the member who presses the button, and must be an owner. |
 
 The hub adds `<meta name="tb-server" content="hub">` to the page it serves, so the app knows at once, and offline, that it runs on a scoring PC and not on the website.
 
 ## Pages
 
-`/` is the public homepage on the website, and goes to `/app` on a scoring PC or in the installed app. `/app` is the start page: your competitions, join, create. `/account`, `/reset?token=`, `/verify?token=`, `/link?code=` and `/admin` exist on the website.
+`/` is the public homepage on the website, and goes to `/app` on a scoring PC or in the installed app. `/app` is the start page: your competitions, join, create. `/account`, `/reset#token=`, `/verify#token=`, `/link` and `/admin` exist on the website. Secrets come after the `#`, which browsers do not send, so they are in no log.

@@ -222,6 +222,8 @@ export interface Cred {
 export interface SignedIn {
   member: Id;
   label: string;
+  /** The account on the website this was opened with, which can also end it. */
+  account?: Id;
 }
 
 /** A frozen copy of the results that anyone with the link may see. */

@@ -40,9 +40,9 @@ export interface LinkedDevice {
 export interface DeviceStart {
   /** Secret: only the PC knows it. */
   deviceCode: string;
-  /** Short, for people to compare: ABCD-EFGH. */
+  /** Short, for people to type: ABCD-EFGH. */
   userCode: string;
-  /** Where to confirm it, with the code filled in. */
+  /** Where to type that code. It is never part of the address: a link must not do the typing. */
   url: string;
   expiresAt: number;
   /** Seconds between polls. */
@@ -77,3 +77,14 @@ export interface AdminLogEntry {
 }
 
 export const MIN_ACCOUNT_PASSWORD = 10;
+
+/** A place on this site to go to after signing in, or null for anything that could lead elsewhere. */
+export function safePath(given: string | null | undefined): string | null {
+  // Browsers drop tabs and newlines and read \ as /, so "/\t/evil.example" is an address elsewhere.
+  const plain = /^\/(?![/\\])[^\\\s\x00-\x1f\x7f]*$/;
+  if (!given || given.length > 500 || !plain.test(given)) return null;
+  const url = new URL(given, "https://here.invalid");
+  const path = url.pathname + url.search + url.hash;
+  // Again, because "/.//evil.example" only turns into "//evil.example" once it is resolved.
+  return url.origin === "https://here.invalid" && plain.test(path) && !path.startsWith("/api/") ? path : null;
+}

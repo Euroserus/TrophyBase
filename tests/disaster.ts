@@ -53,9 +53,9 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
   let phone!: Device;
 
   await t.test("copying to the cloud needs an account", async () => {
-    assert.equal((await local("upload", { compId, url: cloud.base })).status, 401);
+    assert.equal((await local("upload", { compId, url: cloud.base, owner: onHub.session.me.id })).status, 401);
     await linkAccount();
-    assert.equal((await local("upload", { compId, url: cloud.base })).status, 200);
+    assert.equal((await local("upload", { compId, url: cloud.base, owner: onHub.session.me.id })).status, 200);
     await until("the first copy", async () => (await status(compId)).upToDate);
     // Accounts made on the PC work in the cloud.
     onCloud = await Device.login(cloud.base, code, "olive", PASSWORD);
@@ -132,9 +132,9 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
     cloud = await startCloud(8797, empty, { SETUP_KEY });
     await until("the PC to notice", async () => !!(await status(compId)).error);
     // The accounts are gone too, so the organiser starts again there.
-    assert.equal((await local("upload", { compId, url: cloud.base })).status, 401);
+    assert.equal((await local("upload", { compId, url: cloud.base, owner: onHub.session.me.id })).status, 401);
     await linkAccount();
-    assert.equal((await local("upload", { compId, url: cloud.base })).status, 200);
+    assert.equal((await local("upload", { compId, url: cloud.base, owner: onHub.session.me.id })).status, 200);
     await until("the copy", async () => (await status(compId)).upToDate);
     onCloud = await Device.login(cloud.base, code, "olive", PASSWORD);
     assert.equal(await picture(onCloud), whole);

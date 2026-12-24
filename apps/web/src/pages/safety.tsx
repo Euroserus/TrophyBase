@@ -231,7 +231,7 @@ function ThisPc() {
         )}
       </section>
 
-      <CloudCopy compId={compId} cloud={cloud ?? null} owner={access.at("owner")} onChange={load} />
+      <CloudCopy compId={compId} me={access.me.id} cloud={cloud ?? null} owner={access.at("owner")} onChange={load} />
 
       <section className="panel stack">
         <h2>Automatic backups</h2>
@@ -268,7 +268,7 @@ function ThisPc() {
 const WEBSITE = "https://trophybase.org";
 
 /** The copy of this competition on the website, and the organiser's account that may make one. */
-function CloudCopy({ compId, cloud, owner, onChange }: { compId: string; cloud: CloudStatus | null; owner: boolean; onChange: () => unknown }) {
+function CloudCopy({ compId, me, cloud, owner, onChange }: { compId: string; me: string; cloud: CloudStatus | null; owner: boolean; onChange: () => unknown }) {
   const now = useNow();
   const { linked, error, check, start, signOut } = useHubAccount();
   const [url, setUrl] = usePreference("cloud-url", WEBSITE);
@@ -292,8 +292,8 @@ function CloudCopy({ compId, cloud, owner, onChange }: { compId: string; cloud: 
       return (
         <>
           <div>
-            <h3>Confirm this in your browser</h3>
-            <p>A browser window has opened. Sign in there, check that it shows this code, and allow this PC.</p>
+            <h3>Type this code in your browser</h3>
+            <p>A browser window has opened. Sign in there, type the code below, and allow this PC.</p>
           </div>
           <div className="ac-code">{linked.waiting.userCode}</div>
           <p className="soft">
@@ -387,7 +387,7 @@ function CloudCopy({ compId, cloud, owner, onChange }: { compId: string; cloud: 
           onConfirm={() =>
             void task.run(async () => {
               try {
-                await hub("upload", { compId, url: site });
+                await hub("upload", { compId, url: site, owner: me });
               } catch (e) {
                 void check(); // the account may have been blocked or unlinked meanwhile
                 throw e;

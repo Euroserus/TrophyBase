@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::api::{body, code_ok, text, ApiError, Answer};
 use crate::cloud::{self, Link};
+use crate::permissions::Role;
 use crate::store::parse_event;
 use crate::{access_import, account, backup, Comp, Hub};
 
@@ -41,9 +42,14 @@ pub fn is_local(peer: &SocketAddr, headers: &HeaderMap) -> bool {
     peer.ip().is_loopback() && (name == "localhost" || name == "127.0.0.1")
 }
 
+/// Asked for by our own page on this PC. Browsers will not let another website send this header
+/// without asking us first.
+pub fn is_ours(peer: &SocketAddr, headers: &HeaderMap) -> bool {
+    is_local(peer, headers) && headers.contains_key("x-trophybase")
+}
+
 async fn only_this_pc(ConnectInfo(peer): ConnectInfo<SocketAddr>, request: Request, next: Next) -> Result<Response, ApiError> {
-    // Browsers will not let another website send this header without asking us first.
-    if !is_local(&peer, request.headers()) || !request.headers().contains_key("x-trophybase") {
+    if !is_ours(&peer, request.headers()) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "not-local", "This can only be done on the scoring PC itself."));
     }
     Ok(next.run(request).await)
@@ -111,8 +117,12 @@ async fn upload(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
     let r = body(&raw)?;
     let url = cloud_url(&r)?;
     let comp = hub.comp(&text(&r, "compId")).ok_or_else(|| bad("That competition is not on this PC."))?;
-    let name = comp.store().name()?;
-    let ask = json!({ "compId": comp.id, "code": comp.code, "name": name, "label": "Scoring PC" });
+    let (owner, name) = (text(&r, "owner"), comp.store().name()?);
+    // Whoever this is may later open the competition from the account page, without a password.
+    if comp.store().access(&owner)?.is_none_or(|a| a.role != Role::Owner) {
+        return Err(bad("Only an owner of the competition can copy it to the cloud. Sign in to it as an owner first."));
+    }
+    let ask = json!({ "compId": comp.id, "code": comp.code, "name": name, "owner": owner, "label": "Scoring PC" });
     let key = account::call(&hub, &url, "/api/adopt", &ask).await?;
     connect(&comp, Link::new(&url, &text(&key, "token")))?;
     Ok(Json(json!({ "ok": true })))

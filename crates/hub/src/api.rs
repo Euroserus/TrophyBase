@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use serde_json::{json, Map, Value};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::local::{self, is_local};
+use crate::local::{self, is_local, is_ours};
 use crate::permissions::{Role, CONFIG, SECRET};
 use crate::secrets::{check_password, hash_password, hex, new_token, random_bytes, random_id, same_text, sha256};
 use crate::store::{now, Access, Session, PULL_LIMIT, PUSH_LIMIT};
@@ -134,7 +134,7 @@ async fn create(
     headers: HeaderMap,
     raw: Bytes,
 ) -> Result<Response, ApiError> {
-    if !is_local(&peer, &headers) {
+    if !is_ours(&peer, &headers) {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "not-local", "New competitions are made on the scoring PC itself."));
     }
     let r = body(&raw)?;

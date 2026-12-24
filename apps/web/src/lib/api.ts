@@ -35,6 +35,8 @@ export async function api<T>(path: string, o: Options = {}): Promise<T> {
     response = await fetch(path, {
       method: o.method ?? (o.body === undefined ? "GET" : "POST"),
       headers: {
+        // No other website can send this, so the scoring PC knows that the request is ours.
+        "x-trophybase": "1",
         ...(o.token ? { authorization: `Bearer ${o.token}` } : {}),
         ...(o.body === undefined || raw ? {} : { "content-type": "application/json" }),
         ...o.headers,
@@ -89,7 +91,7 @@ export interface HubInfo {
 
 /** Controls that only work in a browser or window on the scoring PC itself. */
 export function hub<T = HubInfo>(path: string, body?: unknown): Promise<T> {
-  return api<T>(`/hub/${path}`, { body, headers: { "x-trophybase": "1" }, timeout: 180_000 });
+  return api<T>(`/hub/${path}`, { body, timeout: 180_000 });
 }
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");

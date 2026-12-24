@@ -22,7 +22,7 @@ export class Registry extends DurableObject<Env> {
     );
     // Competitions from before there were accounts have a code but no row here.
     ctx.storage.sql.exec(
-      `CREATE TABLE IF NOT EXISTS comps (id TEXT PRIMARY KEY, account TEXT, name TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID`,
+      `CREATE TABLE IF NOT EXISTS comps (id TEXT PRIMARY KEY, account TEXT, owner TEXT, name TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID`,
     );
   }
 
@@ -40,12 +40,14 @@ export class Registry extends DurableObject<Env> {
     this.ctx.storage.sql.exec(`DELETE FROM codes WHERE code = ? AND comp = ?`, code, comp);
   }
 
-  record(comp: Id, account: Id, name: string): void {
+  /** `owner` is the member in it that the account may come in as. */
+  record(comp: Id, account: Id, owner: Id | null, name: string): void {
     this.ctx.storage.sql.exec(
-      `INSERT INTO comps (id, account, name, created) VALUES (?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET account = excluded.account, name = excluded.name, created = excluded.created`,
+      `INSERT INTO comps (id, account, owner, name, created) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET account = excluded.account, owner = excluded.owner, name = excluded.name, created = excluded.created`,
       comp,
       account,
+      owner,
       name,
       Date.now(),
     );
@@ -60,6 +62,10 @@ export class Registry extends DurableObject<Env> {
         account ?? null,
       )
       .toArray() as unknown as (OnlineComp & { account: Id | null })[];
+  }
+
+  ownerOf(comp: Id): Id | null {
+    return (this.ctx.storage.sql.exec(`SELECT owner FROM comps WHERE id = ?`, comp).toArray()[0]?.owner as Id | null) ?? null;
   }
 
   counts(): Record<Id, number> {

@@ -137,7 +137,7 @@ async fn start(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
         link.turn
     };
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
-    let label = format!("Scoring PC {name}").trim().to_owned();
+    let label = if name.is_empty() { "Scoring PC".to_owned() } else { name };
     let asked = cloud::send(&hub.http, &format!("{site}/api/account/device/start"), None, &json!({ "label": label })).await;
     let v = asked.map_err(|e| failed(if e.status == 404 { "That server does not have accounts.".to_owned() } else { e.message }))?;
     let (device, code) = (v["deviceCode"].as_str().unwrap_or(""), v["userCode"].as_str().unwrap_or(""));
@@ -145,7 +145,8 @@ async fn start(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
         return Err(failed("The website sent an answer that could not be read."));
     }
     // Put together here instead of taken from the answer: this only ever opens the site that was asked for.
-    let page = format!("{site}/link?code={code}");
+    // Without the code, which somebody has to type: that shows they are looking at this screen.
+    let page = format!("{site}/link");
     let mut link = lock(&hub);
     if link.turn != turn {
         return Ok(Json(link.describe())); // somebody pressed the button twice

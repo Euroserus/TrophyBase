@@ -56,6 +56,8 @@ before(async () => {
       GOOGLE_TOKEN_URL: `${FAKE}/token`,
       GITHUB_LATEST_URL: `${FAKE}/latest`,
       EMAIL_FROM: "noreply@trophybase.org",
+      SIGNUPS_PER_HOUR: "10000",
+      PCS_PER_HOUR: "10000",
     }),
     startCloud(8799),
     startHub(8798),
@@ -519,27 +521,113 @@ test("your own account", async (t) => {
     owner.put("comp", "main", { ...owner.get("comp", "main"), name: "Renamed" });
     await owner.sync();
     assert.equal((await p.ask<OnlineComp[]>("account/comps")).body[0]!.name, "Renamed");
-    // Somebody who was removed there does not come back through here.
+    // Somebody who was removed there does not come back through here, not as somebody else either.
     const second = await addMember(owner, "second", "owner");
-    await addMember(owner, "adam", "admin");
     const gone = { id: made.me.id, name: "Olive", username: "olive", role: "owner", active: false };
     assert.equal((await second.api("members", gone)).status, 200);
-    assert.equal((await open(p)).body.me.id, second.session.me.id);
+    const no: Reply = await open(p);
+    refused(no, 409, "no-owner");
+    assert.match(no.body.message, /code, and your username and password/);
     assert.equal((await second.api("members", { ...gone, role: "admin", active: true })).status, 200);
-    assert.equal((await open(p)).body.me.id, second.session.me.id);
+    refused(await open(p), 409, "no-owner");
+    assert.equal((await second.api("members", { ...gone, active: true })).status, 200);
+    assert.equal((await open(p)).body.me.id, made.me.id);
     await change(p.id, { status: "pending" });
     refused(await open(p), 403, "not-approved");
   });
 });
 
-const tokenIn = (link: string) => new URL(link).searchParams.get("token")!;
+/** After the #, so that no server ever sees it in an address. */
+const tokenIn = (link: string) => {
+  const url = new URL(link);
+  assert.equal(url.search, "");
+  return new URLSearchParams(url.hash.slice(1)).get("token")!;
+};
+
+test("sessions opened from the account page end with it", async (t) => {
+  const admin = await theAdmin();
+  const ways: [string, (p: Browser & { email: string; id: string }) => Promise<unknown>][] = [
+    ["a new password", (p) => p.ask("account/password", { body: { current: GOOD, password: "another-password" } })],
+    ["a password link", async (p) => {
+      const { url } = (await admin.ask(`admin/accounts/${p.id}/reset-link`, { body: {} })).body;
+      await new Browser().ask("account/reset", { body: { token: tokenIn(url), password: "another-password" } });
+    }],
+    ["the real owner of the address coming in with Google", (p) => viaGoogle(new Browser(), { sub: randomId(12), email: p.email })],
+    ["being blocked", (p) => change(p.id, { status: "blocked" })],
+    ["being deleted", (p) => admin.ask(`admin/accounts/${p.id}/delete`, { body: {} })],
+  ];
+  for (const [name, happens] of ways) {
+    await t.test(name, async () => {
+      const p = await person("approved");
+      const works = async (s: Session) => (await call(cloud.base, `/api/c/${s.compId}/sync`, { token: s.token, body: { cursor: "", events: [] } })).status === 200;
+      const comps = await Promise.all([1, 2].map(async () => (await p.ask<Session>("comps", { body: compBody() })).body));
+      const opened = await Promise.all(comps.map(async (c) => (await p.ask<Session>(`account/comps/${c.compId}/open`, { body: {} })).body));
+      const typed = (await call<Session>(cloud.base, "/api/login", { body: { code: comps[0]!.code, username: "olive", password: PASSWORD } })).body;
+      for (const s of [...opened, typed]) assert.equal(await works(s), true);
+      await happens(p);
+      for (const s of opened) assert.equal(await works(s), false);
+      // Whoever signed in with a password in the competition carries on.
+      for (const s of [...comps, typed]) assert.equal(await works(s), true);
+    });
+  }
+});
+
+test("mistakes are answered before the account is looked at", async () => {
+  const b = new Browser();
+  assert.equal((await b.ask("comps", { body: { ...compBody(), code: "x" } })).status, 400);
+  assert.equal((await b.ask("comps", { body: "{" })).status, 400);
+  assert.equal((await b.ask("adopt", { body: { compId: "abcdefgh12", code: "x" } })).status, 400);
+  assert.equal((await b.ask("adopt", { body: { compId: "../x", code: newCode() } })).status, 400);
+  refused(await b.ask("comps", { body: compBody() }), 401, "account-needed");
+});
+
+test("how pages and files are served", async () => {
+  for (const [path, referrer] of [["/", "strict-origin-when-cross-origin"], ["/reset", "no-referrer"], ["/VERIFY", "no-referrer"], ["/link", "no-referrer"]]) {
+    const r = await fetch(cloud.base + path);
+    assert.deepEqual([r.status, r.headers.get("referrer-policy"), r.headers.get("x-frame-options")], [200, referrer, "DENY"], path);
+  }
+  // Files come straight from storage: the header that the Worker adds to everything is not there.
+  const [, script] = /src="(\/assets\/[^"]+\.js)"/.exec(await (await fetch(cloud.base)).text())!;
+  for (const path of [script!, "/icon.svg", "/icon-192.png", "/home/badge.webp", "/manifest.webmanifest", "/sw.js"]) {
+    const r = await fetch(cloud.base + path);
+    assert.deepEqual([r.status, r.headers.get("x-content-type-options")], [200, null], path);
+  }
+  // A missing file is missing, and not a page without its headers.
+  for (const path of ["/assets/gone.js", "/home/gone.webp", "/Assets/gone.js"]) assert.equal((await fetch(cloud.base + path)).status, 404, path);
+});
+
+test("plain http is sent on to https", { timeout: 60_000 }, async () => {
+  const site = await startCloud(8797, undefined, {}, "site.example");
+  try {
+    for (const [path, init] of [["/app?x=1", {}], ["/api/account", {}], ["/api/login", { method: "POST", body: "{}" }]] as const) {
+      const r = await fetch(site.base + path, { ...init, redirect: "manual" });
+      assert.equal(r.status, 308, path);
+      // Not the start of it: the local server puts its own address where it sees the site's.
+      assert.ok(r.headers.get("location")!.endsWith(path));
+    }
+  } finally {
+    await site.stop();
+    remove(site.data);
+  }
+});
+
+test("a flood of new accounts and PCs is held off for everybody together", async () => {
+  const base = bare.base;
+  const people = await Promise.all(Array.from({ length: 70 }, () => new Browser().ask("account/signup", { base, body: { name: "B", email: newEmail(), password: GOOD } })));
+  const good = statuses(people)[200]!;
+  assert.ok(good >= 55 && good <= 62, `${good}`);
+  refused(people.find((r) => r.status !== 200)!, 429, "busy");
+  const pcs = await Promise.all(Array.from({ length: 330 }, () => new Browser().ask("account/device/start", { base, body: { label: "PC" } })));
+  const started = statuses(pcs)[200]!;
+  assert.ok(started >= 299 && started <= 320, `${started}`);
+});
 
 test("a password link from an administrator", async () => {
   const admin = await theAdmin();
   const p = await person();
   const pc = await linkedPc(p);
   const { url, expiresAt } = (await admin.ask(`admin/accounts/${p.id}/reset-link`, { body: {} })).body;
-  assert.ok(url.startsWith(`${cloud.base}/reset?token=`));
+  assert.ok(url.startsWith(`${cloud.base}/reset#token=`));
   assert.ok(Math.abs(expiresAt - Date.now() - 86_400_000) < 60_000);
   const token = tokenIn(url);
   refused(await new Browser().ask("account/reset", { body: { token, password: "short" } }), 400, "bad-password");
@@ -577,7 +665,7 @@ test("emails", async (t) => {
   await t.test("prove an address, but only to whoever signed up with it", async () => {
     const p = await person();
     const link = await mail(p.email);
-    assert.ok(link.startsWith(`${cloud.base}/verify?token=`));
+    assert.ok(link.startsWith(`${cloud.base}/verify#token=`));
     assert.ok(!mails(p.email)[0]!.includes("Pat Person"));
     const token = tokenIn(link);
     // The owner of the address clicks on what a stranger caused: that must not help the stranger.
@@ -769,7 +857,7 @@ test("linking a PC", async (t) => {
     const d = await start();
     assert.match(d.userCode, /^[B-Z]{4}-[B-Z]{4}$/);
     assert.match(d.deviceCode, /^[0-9a-f]{64}$/);
-    assert.equal(d.url, `${cloud.base}/link?code=${d.userCode}`);
+    assert.equal(d.url, `${cloud.base}/link`);
     assert.ok(Math.abs(d.expiresAt - Date.now() - 600_000) < 30_000);
     assert.deepEqual((await poll(d)).body, { status: "waiting" });
     refused(await new Browser().ask(`account/device?code=${d.userCode}`), 401, "signed-out");
@@ -835,7 +923,7 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
   };
   const onHub = await newComp(hub.base);
   const { compId, code } = onHub.session;
-  const upload = () => local("upload", { compId, url: cloud.base });
+  const upload = (owner?: string) => local("upload", { compId, url: cloud.base, owner: owner ?? onHub.session.me.id });
 
   await t.test("needs no account of its own", async () => {
     assert.equal((await call(hub.base, "/api/health")).body.accountNeeded, false);
@@ -859,13 +947,21 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
     const { body } = await local("account/start", { url: cloud.base });
     assert.equal(body.url, cloud.base);
     assert.equal(body.account, null);
-    assert.equal(body.waiting.url, `${cloud.base}/link?code=${body.waiting.userCode}`);
+    assert.equal(body.waiting.url, `${cloud.base}/link`);
     assert.ok(body.waiting.expiresAt > Date.now());
-    assert.match((await p.ask(`account/device?code=${body.waiting.userCode}`)).body.label, /^Scoring PC/);
+    assert.match((await p.ask(`account/device?code=${body.waiting.userCode}`)).body.label, /^[A-Za-z0-9 .-]{1,40}$/);
     assert.equal((await local("account/signout", {})).body.waiting, null);
     const after = await link(p, false);
     assert.equal(after.account, null);
     assert.match(after.error, /not allowed/);
+  });
+  await t.test("lets only an owner copy", async () => {
+    const helper = await addMember(onHub, "adam", "admin");
+    for (const owner of [helper.session.me.id, "nobody", ""]) {
+      const r = await upload(owner);
+      assert.equal(r.status, 400);
+      assert.match(r.body.message, /Only an owner/);
+    }
   });
   await t.test("cannot copy anything until the account is approved", async () => {
     const linked = await link(p);
@@ -882,7 +978,7 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
     assert.equal((await local("account")).body.account.email, p.email);
   });
   await t.test("never shows its key to another server", async () => {
-    const r = await local("upload", { compId, url: bare.base });
+    const r = await local("upload", { compId, url: bare.base, owner: onHub.session.me.id });
     assert.deepEqual([r.status, r.body.error], [401, "account-needed"]);
     assert.equal((await local("account")).body.account.email, p.email);
   });
@@ -892,7 +988,7 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
     assert.deepEqual([comp!.id, comp!.code, comp!.name], [compId, code, "Test comp"]);
     await until("the first copy", async () => (await local("info")).body.comps[0].cloud.upToDate);
     const { body } = await p.ask<Session>(`account/comps/${compId}/open`, { body: {} });
-    assert.equal(body.me.username, "olive");
+    assert.equal(body.me.id, onHub.session.me.id);
     // Another account cannot claim it by copying it again, under this code or a new one.
     const thief = await person("approved");
     refused(await thief.ask("adopt", { body: { compId, code } }), 409, "already-here");
@@ -907,6 +1003,16 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
     assert.equal((await p.ask("adopt", { body: { compId: id, code: newCode(), name: "On its way" } })).status, 201);
     assert.equal((await p.ask<OnlineComp[]>("account/comps")).body.find((c) => c.id === id)!.name, "On its way");
     refused(await p.ask(`account/comps/${id}/open`, { body: {} }), 409, "no-owner");
+  });
+  await t.test("an upload that names no owner, or a wrong one, opens nothing", async () => {
+    for (const as of [undefined, "judge"]) {
+      const id = randomId(16);
+      const { body: link } = await p.ask("adopt", { body: { compId: id, code: newCode(), ...(as ? { owner: as } : {}) } });
+      const member = (key: string, role: string) => ({ hlc: `${Date.now()}-0000-${randomId(8)}`, entity: "member", key, data: { name: key, username: key, role, active: true, activities: [] }, parents: [], actor: "olive", device: "pc", at: Date.now() });
+      const events = [member("olive", "owner"), member("judge", "judge")];
+      assert.equal((await call(cloud.base, `/api/c/${id}/replicate`, { token: link.token, body: { cursor: "", events } })).body.acked.length, 2);
+      refused(await p.ask(`account/comps/${id}/open`, { body: {} }), 409, "no-owner");
+    }
   });
   await t.test("an administrator deletes the online copy, and the PC keeps everything", async () => {
     const owner = await Device.login(cloud.base, code, "olive", PASSWORD);

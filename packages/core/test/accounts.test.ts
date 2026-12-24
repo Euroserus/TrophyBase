@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, expect, test, vi } from "vitest";
-import { AccountStore, handleAccount, HttpError, network, normalEmail, safeNext } from "../src/server/index.ts";
+import { safePath } from "../src/index.ts";
+import { AccountStore, computerName, handleAccount, HttpError, normalEmail, places } from "../src/server/index.ts";
 import type { AccountServices, Mail, Sql } from "../src/server/index.ts";
 
 /** What depends on time, on https, or on emails failing. The rest is in tests/accounts.ts. */
@@ -31,7 +32,7 @@ beforeEach(() => {
     setupKey: "the-key",
     mail: async (m) => void sent.push(m),
     later: (work) => void later.push(work),
-    comps: { list: async () => [], counts: async () => ({}), open: async () => null, remove: async () => {}, disown: async () => {} },
+    comps: { list: async () => [], counts: async () => ({}), open: async () => null, remove: async () => {}, settle: async () => {} },
   };
 });
 
@@ -57,7 +58,7 @@ async function ask(path: string, body?: unknown, o: { cookie?: string; site?: st
 }
 const signUp = (email = "pat@example.org") => ask("account/signup", { name: "Pat", email, password: PASSWORD, about: "" });
 const signIn = (password = PASSWORD) => ask("account/signin", { email: "pat@example.org", password });
-const tokenIn = (m: Mail) => /token=(\w+)/.exec(m.text)![1];
+const tokenIn = (m: Mail) => /#token=(\w+)/.exec(m.text)![1];
 
 test("on https the cookie is one that only this site can set, and never leaves encryption", async () => {
   const r = await signUp();
@@ -164,9 +165,9 @@ test("tokens and passwords are only kept as hashes", async () => {
 });
 
 test("the way back never leads elsewhere", () => {
-  for (const path of ["/", "/new", "/link?code=ABCD-EFGH", "/a/b?x=//y#z"]) expect(safeNext(path)).toBe(path);
+  for (const path of ["/", "/new", "/link?code=ABCD-EFGH", "/a/b?x=//y#z"]) expect(safePath(path)).toBe(path);
   for (const bad of [null, "", "x", "//x", "/\\x", "\\\\x", "/a\\b", "/\t/x", "/ /x", "/.//x", "/..//x", "/%2e//x", "/a/..//x", "http://x", "/api/account/signout", "/./api/x"]) {
-    expect(safeNext(bad), String(bad)).toBe("/account");
+    expect(safePath(bad), String(bad)).toBeNull();
   }
 });
 
@@ -175,7 +176,126 @@ test("addresses", () => {
   for (const bad of ["", null, {}, "a@b", "@example.org", "a@", "a@@example.org", "a b@example.org", "a@example.org\nBcc: x@example.org", "<a@example.org>", "K@example.org", "a@example..org"]) {
     expect(normalEmail(bad), String(bad)).toBeNull();
   }
-  expect(network("2001:db8:0:1:a:b:c:d")).toBe(network("2001:0db8::1:ffff:0:0:1"));
-  expect(network("2001:db8::1")).toBe("2001:db8:0:0::/64");
-  expect(network("192.0.2.7")).toBe("192.0.2.7");
+  expect(places("x", "2001:db8:0:1:a:b:c:d")).toEqual(places("x", "2001:0db8::1:ffff:0:0:1"));
+  expect(places("x", "2001:db8::1")).toEqual([["x:2001:db8:0:0::/64", 20], ["x:2001:db8:0::/48", 100]]);
+  expect(places("x", "192.0.2.7")).toEqual([["x:192.0.2.7", 20]]);
+});
+
+const key = { key: "the-key" };
+/** Somebody signed up, and an administrator when `admin` is set. */
+async function person(email: string, admin = false) {
+  const r = await signUp(email);
+  if (admin) await ask("account/setup", key, { cookie: r.cookie });
+  return { cookie: r.cookie, id: r.body.account.id as string };
+}
+
+test("a password link dies with the rights of whoever made it", async () => {
+  const [boss, crook, victim] = [await person("boss@example.org", true), await person("crook@example.org", true), await person("victim@example.org", true)];
+  const link = async () => /#token=(\w+)/.exec((await ask(`admin/accounts/${victim.id}/reset-link`, {}, { cookie: crook.cookie })).body.url)![1];
+  const use = async (token?: string) => (await ask("account/reset", { token, password: "taken-over-now" })).body.error;
+  const crookIs = (change: object) => ask(`admin/accounts/${crook.id}`, change, { cookie: boss.cookie });
+  for (const change of [{ admin: false }, { status: "pending" }]) {
+    const token = await link();
+    await crookIs(change);
+    expect(await use(token)).toBe("bad-link");
+    // Getting the rights back does not bring it back.
+    await crookIs({ status: "approved", admin: true });
+    expect(await use(token)).toBe("bad-link");
+  }
+  // Even if the link is still there, its maker is looked at again.
+  const kept = await link();
+  store.change(crook.id, { admin: 0 });
+  expect(await use(kept)).toBe("bad-link");
+  store.change(crook.id, { admin: 1 });
+  const blocked = await link();
+  await crookIs({ status: "blocked" });
+  expect(await use(blocked)).toBe("bad-link");
+  await crookIs({ status: "approved", admin: true });
+  crook.cookie = (await ask("account/signin", { email: "crook@example.org", password: PASSWORD })).cookie;
+  const orphan = await link();
+  expect((await ask(`admin/accounts/${crook.id}/delete`, {}, { cookie: boss.cookie })).status).toBe(200);
+  expect(await use(orphan)).toBe("bad-link");
+});
+
+test("a PC's name has no room for a message", () => {
+  expect(computerName("HUT-PC 2.local")).toBe("HUT-PC 2.local");
+  expect(computerName("Click <b>Allow</b>\n\u202Eevil: https://x.example/")).toBe("Click b Allow b evil https x.example");
+  expect(computerName("x".repeat(90))).toHaveLength(40);
+  for (const nothing of [undefined, "", "\u{1F600}"]) expect(computerName(nothing)).toBe("Unnamed PC");
+});
+
+test("a flood of sign-ups holds up others for a minute, not an hour", async () => {
+  const from = async (i: number) => {
+    services.ip = `198.51.${i >> 8}.${i & 255}`;
+    return (await signUp(`flood-${i}@example.org`)).body;
+  };
+  for (let i = 0; i < 60; i++) expect((await from(i)).account, `${i}`).toBeTruthy();
+  expect((await from(60)).error).toBe("busy");
+  // Everybody who has an account carries on.
+  expect((await ask("account/signin", { email: "flood-1@example.org", password: PASSWORD })).status).toBe(200);
+  now += MINUTE;
+  expect((await from(61)).account).toBeTruthy();
+  expect((await from(62)).error).toBe("busy");
+}, 20_000);
+
+test("so does a flood of PCs", async () => {
+  const start = async (i: number) => {
+    services.ip = `198.51.${i >> 8}.${i & 255}`;
+    return (await ask("account/device/start", { label: "PC" })).body;
+  };
+  for (let i = 0; i < 300; i++) expect((await start(i)).userCode).toBeTruthy();
+  expect((await start(301)).error).toBe("busy");
+  now += MINUTE;
+  expect((await start(302)).userCode).toBeTruthy();
+});
+
+test("a whole IPv6 customer counts as one place too, only later", async () => {
+  let ok = 0;
+  for (let net = 0; net < 8; net++) {
+    services.ip = `2001:db8:1:${net}::1`;
+    for (let i = 0; i < 19; i++) if ((await ask("account/verify", { token: "x" })).status === 400) ok++;
+  }
+  expect(ok).toBe(100);
+  services.ip = "2001:db8:2::1";
+  expect((await ask("account/verify", { token: "x" })).status).toBe(400);
+});
+
+test("accounts that nobody ever approved go after 30 days", async () => {
+  const [stranger, busy, once, blocked, ok] = [await person("a@example.org"), await person("b@example.org"), await person("c@example.org"), await person("d@example.org"), await person("e@example.org", true)];
+  const change = (id: string, what: object) => ask(`admin/accounts/${id}`, what, { cookie: ok.cookie });
+  await change(once.id, { status: "approved" });
+  await change(once.id, { status: "pending" });
+  await change(blocked.id, { status: "blocked" });
+  now += 30 * DAY - 1;
+  store.sweep(new Set([busy.id]));
+  expect(store.all()).toHaveLength(5);
+  const fresh = await person("f@example.org");
+  now += 1;
+  store.sweep(new Set([busy.id]));
+  expect(store.all().map((a) => a.id).sort()).toEqual([busy.id, once.id, blocked.id, ok.id, fresh.id].sort());
+  expect((await ask("account", undefined, { cookie: stranger.cookie })).body.account).toBeNull();
+});
+
+test("when a competition cannot be reached the account changes anyway, and the rest is remembered", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  services.comps.settle = () => Promise.reject(new Error("no answer"));
+  const { cookie, id } = await person("pat@example.org");
+  const r = await ask("account/password", { current: PASSWORD, password: "another-password" }, { cookie });
+  expect(r.body.account.id).toBe(id);
+  expect(store.owed()).toEqual([{ account: id, before: now }]);
+  expect((await signIn("another-password")).status).toBe(200);
+  // An older answer does not strike off a newer debt.
+  const [old] = store.owed();
+  now += 1;
+  store.oweSignOut(id);
+  store.settled(old!);
+  expect(store.owed()).toHaveLength(1);
+  quiet.mockRestore();
+});
+
+test("a new password also puts out whoever copied this browser's cookie", async () => {
+  const { cookie } = await person("pat@example.org");
+  const r = await ask("account/password", { current: PASSWORD, password: "another-password" }, { cookie });
+  expect((await ask("account", undefined, { cookie })).body.account).toBeNull();
+  expect((await ask("account", undefined, { cookie: r.cookie })).body.account.name).toBe("Pat");
 });

@@ -33,9 +33,31 @@ test("creating a competition", async (t) => {
       { docs: [{ entity: "member", key: "x", data: {} }] },
       { docs: null },
     ]) {
-      assert.equal((await call(base, "/api/comps", { headers: await organiser(base), body: { ...good, ...change } })).status, 400, JSON.stringify(change));
+      assert.equal((await call(base, "/api/comps", { headers: { ...(await organiser(base)), "x-trophybase": "1" }, body: { ...good, ...change } })).status, 400, JSON.stringify(change));
     }
   });
+});
+
+test("pages cannot be framed or fed with foreign scripts", async () => {
+  for (const path of ["/", "/app", "/ADMIN", "/c/x/score"]) {
+    const { status, headers } = await fetch(base + path);
+    assert.equal(status, 200);
+    assert.match(headers.get("content-type")!, /^text\/html/);
+    const policy = headers.get("content-security-policy") ?? "";
+    for (const rule of ["default-src 'self'", "script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", `connect-src 'self' ${base.replace("http", "ws")}`]) {
+      assert.ok(policy.split("; ").includes(rule), `${path}: ${rule}`);
+    }
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    assert.equal(headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  }
+});
+
+test("another website cannot create competitions on the scoring PC", { skip: process.env.KIND === "hub" ? false : "the website asks for an account" }, async () => {
+  const body = { name: "X", code: newCode(), owner: { name: "O", username: "oo", password: PASSWORD }, docs: [] };
+  // What a form or a simple request from another page can send.
+  assert.equal((await call(base, "/api/comps", { headers: { origin: "https://evil.example" }, body })).status, 403);
+  assert.equal((await call(base, "/api/comps", { headers: { "x-trophybase": "1" }, body })).status, 201);
 });
 
 test("signing in", async (t) => {

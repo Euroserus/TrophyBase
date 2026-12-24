@@ -21,9 +21,13 @@ const desktop = await chromium.launch({ channel });
 const phones = safari ? await webkit.launch() : desktop;
 let failed = false;
 
+/** Every page says so itself when the security policy stops something, whatever the browser calls it. */
+const reportBlocked = () =>
+  addEventListener("securitypolicyviolation", (e) => console.error(`blocked by policy: ${e.violatedDirective} ${e.blockedURI} on ${location.pathname}`));
 const watch = (page, name) => {
+  void page.addInitScript(reportBlocked);
   page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
-  page.on("console", (m) => m.type() === "error" && !/Failed to load resource|WebSocket|ERR_|Could not connect|server responded/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
+  page.on("console", (m) => m.type() === "error" && (/policy/i.test(m.text()) || !/Failed to load resource|WebSocket|ERR_|Could not connect|server responded/.test(m.text())) && errors.push(`${name}: ${m.text()}`));
   page.setDefaultTimeout(15_000);
   return page;
 };
@@ -94,6 +98,36 @@ try {
     await shot(admin, "00-admin");
     await admin.getByRole("button", { name: "Approve Olive Owner" }).click();
     await admin.getByText("Nobody. New accounts appear here.").waitFor();
+    // Somebody who forgot the password gets a link from the administrator, on a phone.
+    const rita = await phone("Rita's phone");
+    await signUp(rita.page, { name: "Rita Reset", email: "rita@example.org" });
+    const link = await admin.evaluate(async () => {
+      const ask = async (path, body) => (await fetch(`/api/admin/${path}`, body && { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json();
+      const { id } = (await ask("accounts")).find((a) => a.email === "rita@example.org");
+      return (await ask(`accounts/${id}/reset-link`, true)).url;
+    });
+    await rita.context.clearCookies();
+    await rita.page.goto("about:blank");
+    await rita.page.goto(link);
+    await rita.page.getByLabel("New password").fill("a-new-password");
+    assert.equal(rita.page.url(), `${cloud.base}/reset`, "the secret must not stay in the address bar");
+    await rita.page.getByRole("button", { name: "Save password" }).click();
+    await rita.page.getByRole("heading", { name: "Your new password is set" }).waitFor();
+    // An address that would lead elsewhere once a browser has tidied it up.
+    await rita.page.goto(`${cloud.base}/account?next=/.//evil.example`);
+    await rita.page.getByRole("heading", { name: "Rita Reset" }).waitFor();
+    // A script that somebody smuggled into the page does not run, and this test would notice.
+    const smuggled = await rita.page.evaluate(() => {
+      const script = document.createElement("script");
+      script.textContent = "window.smuggled = true";
+      document.body.append(script);
+      return window.smuggled ?? false;
+    });
+    assert.equal(smuggled, false);
+    await rita.page.waitForTimeout(1000); // both our own report and the browser's
+    assert.ok(errors.length && errors.every((e) => /policy/i.test(e)), JSON.stringify(errors));
+    errors.length = 0;
+    await rita.context.close();
     await admin.context().close();
     await boss.reload();
     await boss.getByRole("button", { name: "Create competition" }).waitFor();
@@ -172,11 +206,12 @@ try {
     await press(jen.page, "Decking stable and rigid under foot", "7");
     await jen.page.getByText(/Offline, 2 kept here/).waitFor();
     if (!safari) {
-      await jen.page.reload();
+      const kept = await jen.page.reload();
+      assert.match(kept.headers()["content-security-policy"], /frame-ancestors 'none'/, "the copy on the phone keeps its protection");
       await jen.page.getByRole("heading", { name: "1st Factreton" }).waitFor();
       await jen.page.getByText(/Offline, 2 kept here/).waitFor();
-      const kept = jen.page.getByRole("group", { name: "Decking secure", exact: true }).getByRole("button", { name: "10", exact: true });
-      assert.equal(await kept.getAttribute("aria-pressed"), "true");
+      const mark = jen.page.getByRole("group", { name: "Decking secure", exact: true }).getByRole("button", { name: "10", exact: true });
+      assert.equal(await mark.getAttribute("aria-pressed"), "true");
     }
     await shot(jen.page, "07-phone-offline");
   });
@@ -324,8 +359,15 @@ try {
     const code = (await pc.getByText(/^[A-Z]{4}-[A-Z]{4}$/).innerText()).trim();
     // In a tab of the organiser's own browser, where the account is signed in.
     const tab = watch(await office.newPage(), "linking");
-    await tab.goto(await pc.getByText(/\/link\?code=[A-Z-]+$/).innerText());
+    const page = await pc.getByText(/\/link$/).innerText();
+    // A link never fills in the code, or a stranger could send one for their own PC.
+    await tab.goto(`${page}?code=${code}`);
+    assert.equal(await tab.getByLabel("Code on the PC's screen").inputValue(), "");
+    assert.equal(await tab.getByRole("button", { name: "Allow this PC" }).count(), 0);
+    await tab.getByLabel("Code on the PC's screen").fill(code.toLowerCase());
+    await tab.getByRole("button", { name: "Continue" }).click();
     await tab.getByText(code, { exact: true }).waitFor();
+    await tab.getByText(/^It calls itself/).waitFor();
     await shot(tab, "17-link");
     await tab.getByRole("button", { name: "Allow this PC" }).click();
     await tab.getByRole("heading", { name: "Your PC is linked" }).waitFor();

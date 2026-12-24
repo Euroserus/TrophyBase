@@ -10,6 +10,17 @@ use rust_embed::RustEmbed;
 
 use crate::local::is_local;
 
+/// The same rules as apps/cloud/src/web.ts.
+fn policy(headers: &HeaderMap) -> String {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let plain = !host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'));
+    let socket = if plain { format!(" ws://{host}") } else { String::new() };
+    format!(
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+         connect-src 'self'{socket}; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+    )
+}
+
 #[derive(RustEmbed)]
 #[folder = "../../apps/web/dist"]
 struct App;
@@ -39,6 +50,16 @@ pub async fn serve(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMa
         // phone on the venue Wi-Fi that wanders out of range and reopens the page.
         "private, max-age=43200"
     };
+    let mut answer = Response::builder()
+        .header(header::CONTENT_TYPE, mime_guess::from_path(name).first_or_octet_stream().as_ref())
+        .header(header::CACHE_CONTROL, cache)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    if name == "index.html" {
+        answer = answer
+            .header(header::CONTENT_SECURITY_POLICY, policy(&headers))
+            .header(header::X_FRAME_OPTIONS, "DENY")
+            .header(header::REFERRER_POLICY, "strict-origin-when-cross-origin");
+    }
     // Tells the page at once, even offline later, that this is a scoring PC and not the website.
     let body = if name == "index.html" {
         let page = String::from_utf8_lossy(&file.data);
@@ -46,9 +67,5 @@ pub async fn serve(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMa
     } else {
         Body::from(file.data.into_owned())
     };
-    Response::builder()
-        .header(header::CONTENT_TYPE, mime_guess::from_path(name).first_or_octet_stream().as_ref())
-        .header(header::CACHE_CONTROL, cache)
-        .body(body)
-        .unwrap()
+    answer.body(body).unwrap()
 }

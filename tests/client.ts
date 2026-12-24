@@ -138,7 +138,7 @@ export function organiser(base: string): Promise<Browser | undefined> {
 /** A competition with an owner, two activities in one section and one outside it. */
 export async function newComp(base: string, code = newCode()): Promise<Device> {
   const r = await call<Session>(base, "/api/comps", {
-    headers: await organiser(base),
+    headers: { ...(await organiser(base)), "x-trophybase": "1" },
     body: {
       name: "Test comp",
       code,

@@ -641,11 +641,23 @@ function SetupKey() {
 
 /* Links from an email or an administrator */
 
-/** The secret from the address, which is cleaned at once so that it is not left in the history. */
+/**
+ * The secret from the address, which is cleaned at once so that it is not left in the history. It
+ * comes after the #, which browsers do not send to any server.
+ */
 function useToken(): string | null {
-  const [token] = useState(() => new URLSearchParams(location.search).get("token"));
+  const read = () => new URLSearchParams(location.hash.slice(1)).get("token");
+  const [token, setToken] = useState(read);
   useEffect(() => {
-    if (location.search) history.replaceState(null, "", location.pathname);
+    // A second link opened in the same tab only changes what comes after the #.
+    const take = () => {
+      const now = read();
+      if (now) setToken(now);
+      if (location.hash) history.replaceState(null, "", location.pathname);
+    };
+    take();
+    addEventListener("hashchange", take);
+    return () => removeEventListener("hashchange", take);
   }, []);
   return token;
 }
@@ -744,36 +756,35 @@ export function VerifyPage() {
 
 /* Linking a scoring PC */
 
+/**
+ * The code is always typed here, never taken from the address. Otherwise anybody could send a link for
+ * their own PC, and one careless click would let it in.
+ */
 export function LinkPage() {
   const view = useAccount();
-  const code = tidyUserCode(new URLSearchParams(useSearch()).get("code") ?? "");
+  const [code, setCode] = useState<string | null>(null);
   const missing = accountMissing(view);
   if (missing) return missing;
   const { account } = view;
   if (!account)
     return (
       <CardPage>
-        <SignIn methods={view.methods} next={code ? `/link?code=${code}` : "/link"} title="Sign in to link your PC">
-          {code ? (
-            <p className="soft">
-              After this you confirm the code <strong className="nowrap">{code}</strong> from your PC.
-            </p>
-          ) : undefined}
+        <SignIn methods={view.methods} next="/link" title="Sign in to link your PC">
+          <p className="soft">After this you type the code that your PC shows.</p>
         </SignIn>
       </CardPage>
     );
-  return <CardPage>{code ? <ConfirmPc key={code} code={code} account={account} /> : <TypeCode />}</CardPage>;
+  return <CardPage>{code ? <ConfirmPc key={code} code={code} account={account} onAgain={setCode} /> : <TypeCode onCode={setCode} />}</CardPage>;
 }
 
-function TypeCode({ error }: { error?: string | null }) {
+function TypeCode({ error, onCode }: { error?: string | null; onCode: (code: string) => void }) {
   const [code, setCode] = useState("");
-  const [, go] = useLocation();
   return (
     <form
       className="ac-card"
       onSubmit={(e) => {
         e.preventDefault();
-        go(`/link?code=${code}`);
+        onCode(code);
       }}
     >
       <h1>Link a PC</h1>
@@ -785,11 +796,12 @@ function TypeCode({ error }: { error?: string | null }) {
       <Button kind="main" type="submit" disabled={code.length !== 9}>
         Continue
       </Button>
+      <p className="small soft">Did somebody send you a code? Do not type it here. It would let their PC use your account.</p>
     </form>
   );
 }
 
-function ConfirmPc({ code, account }: { code: string; account: Account }) {
+function ConfirmPc({ code, account, onAgain }: { code: string; account: Account; onAgain: (code: string) => void }) {
   const asked = useLoad<{ label: string; createdAt: number }>(`account/device?code=${encodeURIComponent(code)}`);
   const [answer, setAnswer] = useState<"allowed" | "refused" | null>(null);
   const task = useTask();
@@ -803,7 +815,7 @@ function ConfirmPc({ code, account }: { code: string; account: Account }) {
         </Link>
       </div>
     );
-  if (!asked.data) return asked.error ? <TypeCode error={asked.error} /> : <p className="ac-wait">One moment…</p>;
+  if (!asked.data) return asked.error ? <TypeCode error={asked.error} onCode={onAgain} /> : <p className="ac-wait">One moment…</p>;
   const { label, createdAt } = asked.data;
   const confirm = (allow: boolean) =>
     void task.run(async () => {
@@ -814,14 +826,16 @@ function ConfirmPc({ code, account }: { code: string; account: Account }) {
     <>
       <div className="ac-card">
         <div className="stack-s">
-          <h1>Is this the code on your PC?</h1>
+          <h1>Are you sitting at this PC?</h1>
           <p className="soft">
-            {label} asked {ago(createdAt)}.
+            It calls itself <strong>{label}</strong> and asked {ago(createdAt)}.
           </p>
         </div>
         <div className="ac-code">{code}</div>
         <p>If you allow it, the TrophyBase app on that PC can copy competitions online in your name, until you remove it from your account.</p>
-        <p className="soft">Only allow this if you just asked for it on that PC and the codes are the same.</p>
+        <p>
+          <strong>Allow this only if you are sitting at that PC and started this there yourself.</strong>
+        </p>
         {account.status === "pending" ? <Notice kind="warn">Your account still waits for approval. You can link the PC now; copying online works once you are approved.</Notice> : null}
         {account.status === "blocked" ? <Notice kind="bad">This account is blocked, so the PC will not be able to copy anything online.</Notice> : null}
         <Problem>{task.error}</Problem>
