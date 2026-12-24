@@ -1,0 +1,190 @@
+## Advancement tests
+5. Kim's Game @15:00
+Total: 10
+6. Six Basic Knots @15:30
+Bowline: 2
+Sheet Bend: 2
+Sheep Shank: 2
+Reef Knot: 2
+Round Turn and Two Half Hitches: 2
+Clove Hitch: 2
+On one rope: 2
+Fall in: 1 check
+7. Lashing Pyramid @16:00
+Sheer Lashing: 1 check
+Figure-of-Eight Lashing: 2
+Square Lashing: 6
+Diagonal: 10
+Fall in: 1 check
+9. First Aid - Arm & Leg @16:30
+Hazards, Hands, Help: 3
+Hello & Consent: 2
+Wound Cleaning: 1 check
+Wound Dressing: 2
+Performed on Fracture: 2
+Splinting: 2
+Split Tight: 1 check
+Reassessment: 2
+10. Hike Plan @17:00
+Fall in: 1 check
+Route and Safety: 2
+Permit - Name, Group, Role: 2
+Permit - Activity, Times, Numbers: 2
+Permit - Permissions, Contact Info: 2
+Kit List: 7
+Transport: 2
+Extra: 2
+11. First Aid - Diabetes @17:30
+Fall in: 1 check
+Hands, Hazards, Help: 3
+Hello & Consent: 2
+Diabetes Identification: 3
+Treatment of Diabetes: 2
+Medication Assistance: 2
+Reassess and Food: 2
+23. Camp Layout @07:30
+Fall in: 1 check
+Essentials: 4
+Fullness of campsite: 2
+Flow of campsite: 3
+24. Campsite Safety @08:00
+Total: 10
+
+## Night bases
+15. Balloon Shot @20:00
+Total: 10
+16. Stretcher Relay @20:00
+Structural: 3
+Comfort: 3
+Completed: 4
+17. Light Comms @20:00
+Total: 10
+18. Laser Bender @20:00
+Total: 10
+19. Poison River @20:00
+Knots: 3
+Lashings: 2
+Staves: 3
+Completed: 2
+20. Kims Game @20:00
+Total: 10
+
+## Campsite
+4. Equipment & Hygiene @15:00
+Storage: 5
+Equipment: 5
+8. Fires lit @16:00
+Fires Lit: 5
+Safety: 5
+12. Wash-Up Stand & Bin @18:00
+Lashing Correct: 3
+Neatness: 2
+Stability: 2
+Effectiveness: 3
+Bin: 3
+On Time: 2
+21. Hygiene & Fires @21:00
+Fires out: 5
+Cooking equipment clean: 5
+27. Tent @10:00
+Properly pitched: 2
+Neatness and functionality: 2
+Fabric/sides tautness: 1 check
+Guy lines pegged properly: 2
+Guy ropes and pegs angle: 2
+Weatherproofing or airing: 1 check
+Tent swept: 2
+Tent interior neat and tidy: 3
+28. Campsite @10:00
+General Neatness and cleanliness: 2
+No digging: 1 check
+Logical site layout: 2
+Fireplace positioning: 2
+Chopping area positioning: 1 check
+Fireplace clean: 2
+29. Table @10:00
+Lashings correct: 4
+Stability: 2
+Design: 2
+Neatness: 3
+Lashing ends: 2
+Seating capacity: 2
+Table top: 2
+Pioneered seats: 3
+30. Boundary @10:00
+Boundary present: 5
+Boundary demarcated: 5
+31. Flag pole @10:00
+Stability: 3
+Lashings correct: 3
+Neatness: 3
+Creativity: 2
+Functionality: 2
+Flag present and hoisted: 2
+32. Additional gadget @10:00
+Present: 2
+Effective: 3
+Correct: 3
+In use: 2
+33. Personal hygiene @10:00
+Uniform neat and clean: 2
+Shirts tucked in: 1 check
+Uniform consistency: 2
+Hat consistency: 1 check
+Face cleanliness: 1 check
+Hand cleanliness: 1 check
+Oral hygiene: 2
+34. Equipment @10:00
+Off ground: 2
+Trommels clean: 3
+Cooking equipment clean: 5
+35. Gateway @10:00
+Lashings correct: 2
+Lashings neat: 2
+Sturdiness: 2
+Creativity: 2
+Functional: 2
+38. Final inspection @13:30
+Total: 10
+
+## STAs
+13. Soap Carving @18:30
+Hand in: 1 check
+Not too small: 2
+Details: 4
+Box: 3
+22. Scouting Almanac @23:00
+Hand in: 1 check
+Six pages: 2
+Sturdiness: 2
+Presentation: 5
+Content: 5
+25. Doc Browns Calculations @08:00
+Total: 10
+36. Reverse Video @11:00
+Hand in: 1 check
+60 seconds: 2
+Every patrol member present: 3
+Entertainment: 4
+37. DeLorean Time Machine @12:00
+Hand in: 1 check
+Correct materials: 4
+Quality/sturdiness/scale: 5
+Doors and wheels work: 8
+Extra functionality: 2
+Decoration: 5
+
+## Meals
+14. Dinner @18:30
+Total: 50
+26. Breakfast @08:00
+Total: 20
+
+## Administration
+1. Entry @12:00
+Entry on time: 5
+2. Registration @12:00
+Consent Forms: 8
+Cover Page: 2
+3. Inspection @14:00
+Total: 10

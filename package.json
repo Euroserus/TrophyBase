@@ -1,0 +1,30 @@
+{
+  "name": "trophybase",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/web", "apps/cloud", "apps/desktop"],
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/cloud/tsconfig.json",
+    "cloud:dev": "npm run build && npm run dev -w apps/cloud",
+    "cloud:deploy": "npm run build && npm run deploy -w apps/cloud",
+    "hub": "npm run build && cargo run --release -p trophybase-hub",
+    "desktop": "npm run build && npm run tauri -w apps/desktop -- dev",
+    "desktop:build": "npm run build && npm run tauri -w apps/desktop -- build",
+    "test:cloud": "node tests/run-conformance.mjs cloud",
+    "test:hub": "node tests/run-conformance.mjs hub",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^24.0.0",
+    "fake-indexeddb": "^6.2.9",
+    "fast-check": "^5.0.1",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

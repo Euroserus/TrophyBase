@@ -1,0 +1,288 @@
+## Bases
+1. Communications @15:00
+Fall In/Out: 1 check
+Colour Accuracy: 9
+2. Promise and Law @15:00
+Fall In/Out: 1 check
+Law 1: 1 check
+Law 2: 1 check
+Law 3: 1 check
+Law 4: 1 check
+Law 5: 1 check
+Promise Words: 2
+Scout Sign: 1 check
+Judge Scout Sign: 1 check
+3. Estimation @15:30
+Fall In/Out: 1 check
+Accuracy: 9
+4. Connections @15:30
+Fall In/Out: 1 check
+Categories Correct: 4
+Lives remaining: 4
+Time bonus: 1 check
+5. Advanced First Aid @16:00
+Head Wound: 4
+Recovery position: 3
+Protruding Object: 5
+Shock treatment: 3
+6. Basic Knots @16:30
+Fall in/Out: 1 check
+6 Basic knot + Name: 6
+Explanation: 3
+7. Simple Map @16:30
+Fall in/out: 1 check
+Features correct: 6
+Colours: 3
+8. Water Filter @17:30
+Fall in/out: 1 check
+Filter Construction: 5
+Clarity: 4
+9. Snakes @17:00
+Fall In/Out: 1 check
+1. Puff Adder (Cytotoxic): 2
+2.Mole Snake (None): 2
+3.Cape Cobra (Neurotoxic): 2
+4.Boomslang (Haemotoxic): 2
+5. Blood / ability to clot: 1 check
+10. Clouds @17:30
+Fall In/Out: 1 check
+Cumulonimbus: 2
+Altostratus: 2
+Nimbostratus: 2
+Stratocumulus: 2
+Cumulonimbus: 1 check
+11. Spot the difference @17:30
+Fall in/out: 1 check
+1 difference: 1 check
+2 difference: 1 check
+3 difference: 2
+4 difference: 2
+5 difference: 3
+12. Visit all the places @17:30
+Time Score: 8
+Valid path: 2
+13. Orienteering @20:30
+Fall in/Out: 1 check
+Correct plots: 5
+Code: 2
+Code broken: 2
+14. Shreks Onion @20:30
+Fall in/out: 1 check
+Symmetrical: 1 check
+Lashings used correctly: 2
+Sheer lashing: 2
+Figure-8-lashing: 2
+Square lashing: 2
+15. Morse Code @20:30
+Morse code (2 per word): 10
+16. Obstacle Course @20:30
+Fall in/out: 1 check
+Passed obstacle 1: 3
+Passed obstacle 2: 3
+Passed obstacle 3: 3
+17. Finding North @20:30
+Fall in/Out: 1 check
+Draw or describe method clearly on paper: 6
+Found South-West: 3
+18. Advanced Knots @09:30
+Fall in/out: 1 check
+Dbl Sheetbend explain: 1 check
+Dbl Sheetbend demo: 2
+Running bowline explain: 1 check
+Running bowline demo: 2
+Zeppelin explain: 1 check
+Zeppelin demo: 2
+19. Basic First Aid @09:30
+Fall in/out: 1 check
+Appropriate bandage: 1 check
+Neat: 1 check
+Consistent pressure: 1 check
+Site of compression: 1 check
+Secure appropriately: 1 check
+RICE: 4
+20. Firelighting @10:00
+Fall in/out: 1 check
+Method: 3
+Outcome: 3
+Marshmallow: 3
+21. Triangulation @10:00
+Fall in/out: 1 check
+3 Landmarks: 1 check
+Correct backbearings: 6
+Correct position: 2
+22. Kims Game @10:30
+Vinegar: 1 check
+Vanilla extract: 1 check
+Apricot Jam: 1 check
+Garlic: 1 check
+Coffee Grounds: 1 check
+Lavender: 1 check
+Coconut oil: 1 check
+Cinnamon powder: 1 check
+23. Lifts and Carries @11:00
+Correct demonstration: 4
+Can carry several meters: 4
+Unconscious carries: 2
+24. Advanced lashings @11:00
+Fall in/out: 1 check
+Japanese MK1: 5
+Filipino Diagonal: 4
+
+## Cooking
+27. Dinner @19:00
+Dinner Total: 35
+28. Breakfast @07:15
+Drink offered/given: 2
+Drink adequate temperature: 2
+Breakfast served on time: 1 check
+Breakfast hot: 2
+Breakfast taste: 2
+Breakfast on theme: 1 check
+
+## Campsite
+25. Registration @12:30
+Register on time: 1 check
+Summary Sheet: 4
+Consent Forms: 5
+Entry on time: 5
+26. First Uniform @12:30
+Uniform neat & clean: 3
+Uniforms are the same: 3
+Belts, scarf and woggle: 3
+Uniform policy: 2
+Name Tags: 3
+29. Extra Gadgets (3) @08:00
+G1 - Functional: 2
+G1 - Lashings correct & neat: 2
+G1 - Stability: 1 check
+G2 - Functional: 2
+G2 - Lashings correct & neat: 2
+G2 - Stability: 1 check
+G3 - Functional: 2
+G3 - Lashings correct & neat: 2
+G3 - Stability: 1 check
+30. Flagpole @08:00
+Stable: 1 check
+Lashing correct: 2
+Neatness: 2
+Is there a flag: 1 check
+Operational: 1 check
+Height: 1 check
+Parade area clear: 2
+31. Patrol and Personal @08:00
+Personal Kit: 2
+Additional equipment: 1 check
+Cooking Equipment: 2
+Dutch Oven/cast-iron: 2
+Gas turned off: 1 check
+Tables Clean: 2
+32. Site @08:00
+Site Neat and Tidy: 2
+No digging: 1 check
+Logical layout: 2
+Fireplace downwind: 1 check
+Fire safety equipment: 1 check
+Boundary: 3
+33. Table @08:00
+Stability: 2
+Lashings: 4
+Neat: 2
+Tabletop is level: 2
+Usable height: 2
+Seats 8 people: 2
+Is comfortable: 3
+Tabletop secure: 2
+Lighting: 1 check
+34. Tents @08:00
+Opened to air: 2
+Fabric taut: 2
+Pegs correct: 2
+Guy lines correct: 2
+Floor clean: 1 check
+Neat and accessible: 1 check
+35. Uniform and Hygiene @08:00
+Uniform neat & clean: 3
+Uniforms are the same: 3
+Belts, scarf and woggle: 3
+Washed faces: 2
+Hands & Fingernails clean: 2
+Brushed teeth: 2
+36. Dresser and Bin @08:00
+Stability and freestanding: 2
+Lashings: 3
+Holds 2 washbowls: 2
+Drying rack for clean dishes: 2
+Trommel off ground: 1 check
+Trommel accessible: 1 check
+Trommel placement: 2
+Bin: 2
+37. Final Site @14:30
+Recycling: 1 check
+Site Clean: 4
+48. Gateway @09:15
+Accessible: 3
+Lashings: 3
+Stability: 3
+Moving Parts: 3
+Wow Factor: 2
+Bonus Point: 1 check
+
+## STAs
+38. Dinner Fit for an Ogre @17:30
+Handing in on Time: 1 check
+Judge's Name: 1 check
+Time: 2
+Location: 1 check
+Mess kit: 1 check
+Theme: 2
+Neatness: 1 check
+Overall impression: 1 check
+39. Once Upon a Time @10:00
+Handing in on Time: 1 check
+Made from paper mache: 1 check
+Has colour: 1 check
+String attached: 1 check
+Overall impression: 1 check
+40. Mirror, Mirror on the Wall @10:00
+Handing in on Time: 1 check
+Mask: 3
+Instructions followed: 2
+Border: 2
+Overall impression: 2
+41. Happily Ever After @20:30
+Handing in on Time: 1 check
+Potion has colour: 1 check
+Potion has glittery sparkle: 1 check
+Label: 2
+42. Hat or Helmet @22:30
+Handing in on Time: 1 check
+Requirements met: 2
+Size: 1 check
+Overall impression: 1 check
+43. I'm a Real Boy @11:30
+Handing in on Time: 1 check
+Construction completed: 2
+Body: 2
+Arms and Legs: 2
+Construction (string/dowels): 2
+Mobility: 2
+Colour: 2
+Decor (facial features): 2
+Overall impression: 5
+44. Trivia Hunt @13:00
+Questions Correct: 10
+45. Code Breaker @22:30
+Handing in on Time: 1 check
+Symbols to letters: 1 check
+Letters to question: 2
+Answer: 1 check
+46. A Place to Call Home @12:30
+Handing in on Time: 1 check
+Requirements met: 4
+Use of natural material: 2
+Overall impression: 3
+47. Beware of Ogre Sign @08:00
+Handing in on Time: 1 check
+Sign (colour/drawing): 2
+Lashing + position: 1 check
+Overall impression: 1 check

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+.wrangler/
+.dev.vars
+*.log
+/data/
+/local/
+apps/desktop/gen/
+test-results/
