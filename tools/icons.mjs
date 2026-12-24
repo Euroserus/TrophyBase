@@ -15,7 +15,7 @@ async function render(file, size, inset = 0) {
   await page.setViewportSize({ width: size, height: size });
   const inner = size * (1 - 2 * inset);
   const art = svg.replace("<svg ", `<svg width="${inner}" height="${inner}" `);
-  await page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:${inset ? "#0b4f7d" : "transparent"}">${art}`);
+  await page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:${inset ? "#6d2aa8" : "transparent"}">${art}`);
   await page.screenshot({ path: file, omitBackground: true });
 }
 await render(join(web, "icon-192.png"), 192);

@@ -8,7 +8,7 @@ import {
   type Division,
   type Entity,
   type Id,
-  type Section,
+  type Section as SectionData,
   type Team,
   type Template,
   type TemplateCard,
@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { ago, describeScoring, download, num, plural } from "../lib/format.ts";
 import { useClient, useComp, useTask } from "../lib/hooks.ts";
-import { Button, Check, Confirm, Dialog, Empty, Field, Input, Notice, NumberInput, Problem, Select, TeamNumber, Textarea } from "../ui.tsx";
+import { Button, Check, Confirm, Dialog, Empty, Field, IconButton, Input, Notice, NumberInput, PageHead, Problem, Section, Select, TeamNumber, Textarea } from "../ui.tsx";
 import { ActivityEditor } from "./activity-editor.tsx";
 import { sourceName } from "./results.tsx";
 
@@ -39,7 +39,7 @@ export function SetupPage() {
     <main className="page">
       <nav className="tabs" aria-label="Set up">
         {TABS.map(([to, label]) => (
-          <Link key={to} href={`/setup${to}`} className="tab" aria-selected={to ? section.startsWith(to) : !section} style={{ textDecoration: "none" }}>
+          <Link key={to} href={`/setup${to}`} className="tab" aria-selected={to ? section.startsWith(to) : !section}>
             {label}
           </Link>
         ))}
@@ -71,78 +71,84 @@ function Details() {
   return (
     <>
       <form
-        className="panel stack"
+        className="sections"
         onSubmit={(e) => {
           e.preventDefault();
           void task.run(() => client.put("comp", "main", form));
         }}
       >
-        <h2>About the competition</h2>
-        <div className="cols">
-          <Field label="Name">
-            <Input required {...text("name")} />
+        <Section title="About the competition">
+          <div className="cols">
+            <Field label="Name">
+              <Input required {...text("name")} />
+            </Field>
+            <Field label="Theme">
+              <Input placeholder="Heroes of Mythology" {...text("theme")} />
+            </Field>
+            <Field label="Venue">
+              <Input {...text("venue")} />
+            </Field>
+          </div>
+          <div className="cols">
+            <Field label="First day">
+              <Input type="date" value={form.startDate ?? ""} onChange={(e) => set({ startDate: e.target.value })} />
+            </Field>
+            <Field label="Last day">
+              <Input type="date" value={form.endDate ?? ""} onChange={(e) => set({ endDate: e.target.value })} />
+            </Field>
+            <Field label="Colour">
+              <Input type="color" value={form.accent ?? "#622599"} onChange={(e) => set({ accent: e.target.value })} />
+            </Field>
+          </div>
+          <Field label="Footnote on printed sheets and results">
+            <Input {...text("footnote")} />
           </Field>
-          <Field label="Theme">
-            <Input placeholder="Heroes of Mythology" {...text("theme")} />
-          </Field>
-          <Field label="Venue">
-            <Input {...text("venue")} />
-          </Field>
-          <Field label="First day">
-            <Input type="date" value={form.startDate ?? ""} onChange={(e) => set({ startDate: e.target.value })} />
-          </Field>
-          <Field label="Last day">
-            <Input type="date" value={form.endDate ?? ""} onChange={(e) => set({ endDate: e.target.value })} />
-          </Field>
-          <Field label="Colour">
-            <Input type="color" value={form.accent ?? "#0b4f7d"} onChange={(e) => set({ accent: e.target.value })} />
-          </Field>
-        </div>
-        <Field label="Footnote on printed sheets and results">
-          <Input {...text("footnote")} />
-        </Field>
-        <h2>Rules</h2>
-        <div className="cols">
-          <Field label="After a tie for 1st, the next team is" hint={form.ties === "standard" ? "1st, 1st, 3rd" : "1st, 1st, 2nd"}>
-            <Select value={form.ties} onChange={(e) => set({ ties: e.target.value as CompSettings["ties"] })}>
-              <option value="standard">3rd</option>
-              <option value="dense">2nd</option>
-            </Select>
-          </Field>
-          <Field label="Decimals in totals">
-            <Select value={form.decimals} onChange={(e) => set({ decimals: Number(e.target.value) as CompSettings["decimals"] })}>
-              <option value={0}>None</option>
-              <option value={1}>1</option>
-              <option value={2}>2</option>
-            </Select>
-          </Field>
-        </div>
-        <Check label="Judges can see all marks and standings" hint="Otherwise judges only see the activities they mark." checked={form.judgesSeeResults} onChange={(judgesSeeResults) => set({ judgesSeeResults })} />
-        <Check label="Freeze marks" hint="Judges and scorers can no longer change anything. Admins still can." checked={form.frozen} onChange={(frozen) => set({ frozen })} />
-        <Problem>{task.error}</Problem>
-        <div className="row">
+        </Section>
+        <Section title="Rules">
+          <div className="cols">
+            <Field label="After a tie for 1st, the next team is" hint={form.ties === "standard" ? "1st, 1st, 3rd" : "1st, 1st, 2nd"}>
+              <Select value={form.ties} onChange={(e) => set({ ties: e.target.value as CompSettings["ties"] })}>
+                <option value="standard">3rd</option>
+                <option value="dense">2nd</option>
+              </Select>
+            </Field>
+            <Field label="Decimals in totals">
+              <Select value={form.decimals} onChange={(e) => set({ decimals: Number(e.target.value) as CompSettings["decimals"] })}>
+                <option value={0}>None</option>
+                <option value={1}>1</option>
+                <option value={2}>2</option>
+              </Select>
+            </Field>
+          </div>
+          <Check label="Judges can see all marks and standings" hint="Otherwise judges only see the activities they mark." checked={form.judgesSeeResults} onChange={(judgesSeeResults) => set({ judgesSeeResults })} />
+          <Check label="Freeze marks" hint="Judges and scorers can no longer change anything. Admins still can." checked={form.frozen} onChange={(frozen) => set({ frozen })} />
+          <Problem>{task.error}</Problem>
+        </Section>
+        <div className="section-foot">
           <Button kind="main" type="submit" disabled={!changed || task.busy}>
             {changed ? "Save" : "Saved"}
           </Button>
         </div>
       </form>
-      <Names
-        title="Divisions"
-        entity="division"
-        items={state.divisions}
-        hint="For example Senior and Junior. Leave empty if every team competes together."
-        extra="eligibility"
-        extraLabel="Who may enter"
-      />
-      <Names title="Sections" entity="section" items={state.sections} hint="Groups of activities, such as Construction or STAs. Trophies can use a whole section." />
+      <div className="sections">
+        <Names
+          title="Divisions"
+          entity="division"
+          items={state.divisions}
+          hint="For example Senior and Junior. Leave empty if every team competes together."
+          extra="eligibility"
+          extraLabel="Who may enter"
+        />
+        <Names title="Sections" entity="section" items={state.sections} hint="Groups of activities, such as Construction or STAs. Trophies can use a whole section." />
+      </div>
     </>
   );
 }
 
-function Names({ title, hint, entity, items, extra, extraLabel }: { title: string; hint: string; entity: "division" | "section"; items: WithId<Division | Section>[]; extra?: "eligibility"; extraLabel?: string }) {
+function Names({ title, hint, entity, items, extra, extraLabel }: { title: string; hint: string; entity: "division" | "section"; items: WithId<Division | SectionData>[]; extra?: "eligibility"; extraLabel?: string }) {
   const client = useClient();
   const [name, setName] = useState("");
-  const save = (id: Id, item: Division | Section) => void client.put(entity, id, item).catch(() => {});
+  const save = (id: Id, item: Division | SectionData) => void client.put(entity, id, item).catch(() => {});
   const swap = (i: number, j: number) => {
     const [a, b] = [items[i]!, items[j]!];
     void client
@@ -153,13 +159,9 @@ function Names({ title, hint, entity, items, extra, extraLabel }: { title: strin
       .catch(() => {});
   };
   return (
-    <section className="panel stack">
-      <div>
-        <h2>{title}</h2>
-        <p className="soft">{hint}</p>
-      </div>
+    <Section title={title} hint={hint}>
       {items.map((item, i) => (
-        <div key={item.id} className="row">
+        <div key={item.id} className="row row-tight">
           <div className="grow">
             <Input aria-label="Name" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && void client.update(entity, item.id, { name: e.target.value.trim() }, strip(item)).catch(() => {})} />
           </div>
@@ -168,19 +170,17 @@ function Names({ title, hint, entity, items, extra, extraLabel }: { title: strin
               <Input aria-label={extraLabel} placeholder={extraLabel} defaultValue={(item as Division)[extra] ?? ""} onBlur={(e) => e.target.value !== ((item as Division)[extra] ?? "") && void client.update(entity, item.id, { [extra]: e.target.value }, strip(item)).catch(() => {})} />
             </div>
           ) : null}
-          <Button kind="quiet" aria-label={`Move ${item.name} up`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
-            ↑
-          </Button>
-          <Button kind="quiet" aria-label={`Move ${item.name} down`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)}>
-            ↓
-          </Button>
-          <Button kind="quiet" onClick={() => void client.put(entity, item.id, null).catch(() => {})}>
-            Remove
-          </Button>
+          <span className="btn-group">
+            <IconButton icon="up" label={`Move ${item.name} up`} disabled={i === 0} onClick={() => swap(i, i - 1)} />
+            <IconButton icon="down" label={`Move ${item.name} down`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)} />
+            <Button kind="quiet" onClick={() => void client.put(entity, item.id, null).catch(() => {})}>
+              Remove
+            </Button>
+          </span>
         </div>
       ))}
       <form
-        className="row"
+        className="row row-tight"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -195,7 +195,7 @@ function Names({ title, hint, entity, items, extra, extraLabel }: { title: strin
           Add
         </Button>
       </form>
-    </section>
+    </Section>
   );
 }
 
@@ -209,18 +209,20 @@ function Teams() {
   const doubled = state.teams.filter((t, i) => state.teams.some((o, j) => j !== i && o.number === t.number));
   return (
     <>
-      <div className="row between">
-        <h1>{plural(state.teams.length, "team")}</h1>
-        <div className="row">
-          <Button onClick={() => setPasting(true)}>Paste from a spreadsheet</Button>
-          <Button kind="main" onClick={() => setEditing({ id: randomId(), number: next, name: "", status: "active", divisionId: state.divisions[0]?.id ?? null })}>
-            Add a team
-          </Button>
-        </div>
-      </div>
+      <PageHead
+        title={plural(state.teams.length, "team")}
+        actions={
+          <>
+            <Button onClick={() => setPasting(true)}>Paste from a spreadsheet</Button>
+            <Button kind="main" onClick={() => setEditing({ id: randomId(), number: next, name: "", status: "active", divisionId: state.divisions[0]?.id ?? null })}>
+              Add a team
+            </Button>
+          </>
+        }
+      />
       {doubled.length ? <Notice kind="warn">Team number {[...new Set(doubled.map((t) => t.number))].join(", ")} is used more than once.</Notice> : null}
       {state.teams.length ? (
-        <ul className="list">
+        <ul className="list list-wide">
           {state.teams.map((t) => (
             <li key={t.id}>
               <button type="button" className="item" onClick={() => setEditing(t)}>
@@ -359,9 +361,9 @@ function PasteTeams({ onClose, onAdd }: { onClose: () => void; onAdd: (t: Team[]
       <Textarea autoFocus rows={8} aria-label="Teams" placeholder={"1\t1st Bergvliet A\t1st Bergvliet\tSenior"} value={text} onChange={(e) => setText(e.target.value)} />
       {noDivision ? <Notice kind="warn">{plural(noDivision, "team has", "teams have")} no matching division. You can set it afterwards.</Notice> : null}
       {teams.length ? (
-        <ul className="list" style={{ maxHeight: "16rem", overflow: "auto", flex: "none" }}>
+        <ul className="list list-wide" style={{ maxHeight: "16rem", overflow: "auto", flex: "none" }}>
           {teams.map((t, i) => (
-            <li key={i} className="item" style={{ cursor: "default" }}>
+            <li key={i} className="item item-still">
               <TeamNumber n={t.number} />
               <span className="item-main">
                 <strong>{t.name}</strong>
@@ -393,18 +395,19 @@ function Activities() {
   };
   return (
     <>
-      <div className="row between">
-        <div>
-          <h1>{plural(state.activities.length, "activity", "activities")}</h1>
-          <p className="soft">{num(total)} points in all</p>
-        </div>
-        <div className="row">
-          <Button onClick={() => setPasting(true)}>Paste mark sheets</Button>
-          <Button kind="main" onClick={() => void add().catch(() => {})}>
-            Add an activity
-          </Button>
-        </div>
-      </div>
+      <PageHead
+        title={plural(state.activities.length, "activity", "activities")}
+        actions={
+          <>
+            <Button onClick={() => setPasting(true)}>Paste mark sheets</Button>
+            <Button kind="main" onClick={() => void add().catch(() => {})}>
+              Add an activity
+            </Button>
+          </>
+        }
+      >
+        {num(total)} points in all
+      </PageHead>
       {!state.activities.length ? <Empty title="Nothing to mark yet">Add an activity, or paste mark sheets as text.</Empty> : null}
       {groups.map(({ s, items }) => {
         const open = items.filter((a) => a.status !== "draft");
@@ -414,23 +417,22 @@ function Activities() {
             <div className="row between">
               <h2>{s?.name ?? "No section"}</h2>
               {open.length ? (
-                <Button className="btn-small" onClick={() => setStatus(open, locked ? "open" : "locked")}>
+                <Button kind="quiet" className="btn-small" onClick={() => setStatus(open, locked ? "open" : "locked")}>
                   {locked ? "Unlock all" : "Lock all"}
                 </Button>
               ) : null}
             </div>
-            <ul className="list">
+            <ul className="list list-wide">
               {items.map((a) => (
                 <li key={a.id}>
                   <Link className="item" href={`/setup/activities/${a.id}`}>
+                    <span className="ref">{a.number}.</span>{" "}
                     <span className="item-main">
-                      <strong>
-                        {a.number}. {a.name}
-                      </strong>
+                      <strong>{a.name}</strong>
                       <span>{describeScoring(a)}</span>
                     </span>
                     {a.status !== "open" ? <span className={`tag ${a.status === "draft" ? "tag-warn" : ""}`}>{a.status === "draft" ? "Hidden" : "Locked"}</span> : null}
-                    <span className="num">{num(a.worth ?? activityMax(a, state.matches.get(a.id)))}</span>
+                    <span className="num ref">{num(a.worth ?? activityMax(a, state.matches.get(a.id)))}</span>
                   </Link>
                 </li>
               ))}
@@ -520,15 +522,17 @@ function Trophies() {
   };
   return (
     <>
-      <div className="row between">
-        <h1>{plural(state.trophies.length, "trophy", "trophies")}</h1>
-        <Button kind="main" onClick={() => setEditing({ id: randomId(), name: "", order: state.trophies.length + 1, mode: "sum", sources: [{ type: "all" }], penalties: true, places: 3 })}>
-          Add a trophy
-        </Button>
-      </div>
-      <ul className="list">
+      <PageHead
+        title={plural(state.trophies.length, "trophy", "trophies")}
+        actions={
+          <Button kind="main" onClick={() => setEditing({ id: randomId(), name: "", order: state.trophies.length + 1, mode: "sum", sources: [{ type: "all" }], penalties: true, places: 3 })}>
+            Add a trophy
+          </Button>
+        }
+      />
+      <ul className="list list-wide">
         {state.trophies.map((t, i) => (
-          <li key={t.id} className="row" style={{ flexWrap: "nowrap" }}>
+          <li key={t.id} className="row">
             <button type="button" className="item grow" onClick={() => setEditing(t)}>
               <span className="item-main">
                 <strong>{t.name}</strong>
@@ -538,12 +542,10 @@ function Trophies() {
               </span>
               {t.overall ? <span className="tag">Overall</span> : null}
             </button>
-            <Button kind="quiet" aria-label={`Move ${t.name} up`} disabled={i === 0} onClick={() => swap(i, i - 1)}>
-              ↑
-            </Button>
-            <Button kind="quiet" aria-label={`Move ${t.name} down`} disabled={i === state.trophies.length - 1} onClick={() => swap(i, i + 1)}>
-              ↓
-            </Button>
+            <span className="btn-group">
+              <IconButton icon="up" label={`Move ${t.name} up`} disabled={i === 0} onClick={() => swap(i, i - 1)} />
+              <IconButton icon="down" label={`Move ${t.name} down`} disabled={i === state.trophies.length - 1} onClick={() => swap(i, i + 1)} />
+            </span>
           </li>
         ))}
       </ul>
@@ -570,17 +572,17 @@ function TrophyDialog({ trophy, isNew, onClose }: { trophy: WithId<Trophy>; isNe
         {!taken.has("all") ? <option value="all">Everything</option> : null}
         <optgroup label="Sections">
           {state.sections.filter((s) => !taken.has(`section:${s.id}`)).map((s) => (
-            <option key={s.id} value={`section:${s.id}`}>
-              {s.name}
-            </option>
-          ))}
+              <option key={s.id} value={`section:${s.id}`}>
+                {s.name}
+              </option>
+            ))}
         </optgroup>
         <optgroup label="Single activities">
           {state.activities.filter((a) => !taken.has(`activity:${a.id}`)).map((a) => (
-            <option key={a.id} value={`activity:${a.id}`}>
-              {a.number}. {a.name}
-            </option>
-          ))}
+              <option key={a.id} value={`activity:${a.id}`}>
+                {a.number}. {a.name}
+              </option>
+            ))}
         </optgroup>
       </>
     );
@@ -641,41 +643,45 @@ function TrophyDialog({ trophy, isNew, onClose }: { trophy: WithId<Trophy>; isNe
           <option value="weighted">Weighted percentages</option>
         </Select>
       </Field>
-      {form.sources.map((s, i) => (
-        <div key={keyOf(s)} className="row">
-          <span className="grow">{sourceName(state, s)}</span>
-          {form.mode === "weighted" ? (
-            <span className="row">
-              <NumberInput aria-label={`Weight of ${sourceName(state, s)}`} value={s.weight ?? null} empty={0} style={{ width: "5.5rem" }} onChange={(v) => set({ sources: form.sources.map((x, j) => (j === i ? { ...x, weight: v ?? 0 } : x)) })} />%
-            </span>
-          ) : null}
-          <Button kind="quiet" onClick={() => set({ sources: form.sources.filter((_, j) => j !== i) })}>
-            Remove
-          </Button>
-        </div>
-      ))}
-      <Select aria-label="Add something that counts" value="" onChange={(e) => e.target.value && set({ sources: [...form.sources.filter((s) => s.type !== "all" || form.mode === "weighted"), fromKey(e.target.value)] })}>
-        <option value="">Add a section or activity…</option>
-        {options(form.sources)}
-      </Select>
+      <div className="picks">
+        {form.sources.map((s, i) => (
+          <div key={keyOf(s)} className="row">
+            <span className="grow">{sourceName(state, s)}</span>
+            {form.mode === "weighted" ? (
+              <span className="row">
+                <NumberInput aria-label={`Weight of ${sourceName(state, s)}`} value={s.weight ?? null} empty={0} style={{ width: "5.5rem" }} onChange={(v) => set({ sources: form.sources.map((x, j) => (j === i ? { ...x, weight: v ?? 0 } : x)) })} />%
+              </span>
+            ) : null}
+            <Button kind="quiet" className="btn-small" onClick={() => set({ sources: form.sources.filter((_, j) => j !== i) })}>
+              Remove
+            </Button>
+          </div>
+        ))}
+        <Select aria-label="Add something that counts" value="" onChange={(e) => e.target.value && set({ sources: [...form.sources.filter((s) => s.type !== "all" || form.mode === "weighted"), fromKey(e.target.value)] })}>
+          <option value="">Add a section or activity…</option>
+          {options(form.sources)}
+        </Select>
+      </div>
       {form.mode === "weighted" && weights !== 100 ? <Notice kind="warn">The parts add up to {num(weights)}%, not 100%.</Notice> : null}
 
       <h3>Ties</h3>
       <p className="soft">When totals are equal, these are compared in order. If they are equal too, the place is shared.</p>
-      {(form.tieBreakers ?? []).map((s, i) => (
-        <div key={keyOf(s)} className="row">
-          <span className="grow">
-            {i + 1}. {sourceName(state, s)}
-          </span>
-          <Button kind="quiet" onClick={() => set({ tieBreakers: form.tieBreakers!.filter((_, j) => j !== i) })}>
-            Remove
-          </Button>
-        </div>
-      ))}
-      <Select aria-label="Add a tie-breaker" value="" onChange={(e) => e.target.value && set({ tieBreakers: [...(form.tieBreakers ?? []), fromKey(e.target.value)] })}>
-        <option value="">Add a tie-breaker…</option>
-        {options(form.tieBreakers ?? [])}
-      </Select>
+      <div className="picks">
+        {(form.tieBreakers ?? []).map((s, i) => (
+          <div key={keyOf(s)} className="row">
+            <span className="grow">
+              {i + 1}. {sourceName(state, s)}
+            </span>
+            <Button kind="quiet" className="btn-small" onClick={() => set({ tieBreakers: form.tieBreakers!.filter((_, j) => j !== i) })}>
+              Remove
+            </Button>
+          </div>
+        ))}
+        <Select aria-label="Add a tie-breaker" value="" onChange={(e) => e.target.value && set({ tieBreakers: [...(form.tieBreakers ?? []), fromKey(e.target.value)] })}>
+          <option value="">Add a tie-breaker…</option>
+          {options(form.tieBreakers ?? [])}
+        </Select>
+      </div>
       <Check label="Take off competition penalties" checked={form.penalties} onChange={(penalties) => set({ penalties })} />
       <Check label="This is an overall trophy" hint="Announced last at the prize-giving." checked={!!form.overall} onChange={(overall) => set({ overall })} />
       <Problem>{task.error}</Problem>
@@ -710,50 +716,48 @@ function ShareTemplate() {
     };
   };
   return (
-    <section className="panel stack">
-      <div>
-        <h2>Share as a template</h2>
-        <p className="soft">A template holds the activities, criteria, divisions and trophies. Teams, people and marks are never included.</p>
-      </div>
-      <div className="cols">
-        <Field label="Template name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} />
+    <div className="sections">
+      <Section title="Share as a template" hint="A template holds the activities, criteria, divisions and trophies. Teams, people and marks are never included.">
+        <div className="cols">
+          <Field label="Template name">
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label="Your group or name">
+            <Input value={author} onChange={(e) => setAuthor(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="What it is for">
+          <Input value={summary} placeholder="Weekend patrol camp for 20 teams, 48 bases" onChange={(e) => setSummary(e.target.value)} />
         </Field>
-        <Field label="Your group or name">
-          <Input value={author} onChange={(e) => setAuthor(e.target.value)} />
-        </Field>
-      </div>
-      <Field label="What it is for">
-        <Input value={summary} placeholder="Weekend patrol camp for 20 teams, 48 bases" onChange={(e) => setSummary(e.target.value)} />
-      </Field>
-      <div className="row">
-        <Button disabled={!name.trim()} onClick={() => download(`${name.trim()}.template.json`, JSON.stringify(make(), null, 1))}>
-          Save as a file
-        </Button>
-        <Button kind="main" disabled={!name.trim() || task.busy} onClick={() => void task.run(() => client.call("templates", make())).then((ok) => void (ok && load()))}>
-          Publish for everyone
-        </Button>
-      </div>
-      <p className="small soft">Published templates are visible to anyone who starts a competition on this server. Check the instructions for answers you do not want competitors to see.</p>
-      <Problem>{task.error === "Nothing here." ? "Templates are published from the cloud. Save a file here and open it there instead." : task.error}</Problem>
-      {mine.length ? (
-        <>
-          <h3>Published from this competition</h3>
-          <ul className="list">
-            {mine.map((t) => (
-              <li key={t.id} className="item" style={{ cursor: "default" }}>
-                <span className="item-main">
-                  <strong>{t.name}</strong>
-                  <span>Published {ago(t.publishedAt)}, offered to everyone under New competition</span>
-                </span>
-                <Button className="btn-small" disabled={task.busy} onClick={() => void task.run(() => client.call(`templates/${t.id}`, undefined, "DELETE")).then(load)}>
-                  Take down
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </section>
+        <div className="row">
+          <Button disabled={!name.trim()} onClick={() => download(`${name.trim()}.template.json`, JSON.stringify(make(), null, 1))}>
+            Save as a file
+          </Button>
+          <Button kind="main" disabled={!name.trim() || task.busy} onClick={() => void task.run(() => client.call("templates", make())).then((ok) => void (ok && load()))}>
+            Publish for everyone
+          </Button>
+        </div>
+        <p className="small soft">Published templates are visible to anyone who starts a competition on this server. Check the instructions for answers you do not want competitors to see.</p>
+        <Problem>{task.error === "Nothing here." ? "Templates are published from the cloud. Save a file here and open it there instead." : task.error}</Problem>
+        {mine.length ? (
+          <>
+            <h3>Published from this competition</h3>
+            <ul className="list list-wide">
+              {mine.map((t) => (
+                <li key={t.id} className="item item-still">
+                  <span className="item-main">
+                    <strong>{t.name}</strong>
+                    <span>Published {ago(t.publishedAt)}, offered to everyone under New competition</span>
+                  </span>
+                  <Button className="btn-small" disabled={task.busy} onClick={() => void task.run(() => client.call(`templates/${t.id}`, undefined, "DELETE")).then(load)}>
+                    Take down
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </Section>
+    </div>
   );
 }

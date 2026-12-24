@@ -2,7 +2,7 @@ import { bracket, drawPools, matchResult, poolTable, randomId, roundRobin, tourn
 import { useMemo, useState } from "react";
 import { num, ordinal, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp } from "../lib/hooks.ts";
-import { Button, Check, Confirm, Dialog, Empty, Field, Input, Notice, NumberInput, Select, Tabs, TeamNumber } from "../ui.tsx";
+import { Button, Check, Confirm, Dialog, Empty, Field, IconButton, Input, Notice, NumberInput, Select, Tabs, TeamNumber } from "../ui.tsx";
 
 type Fixture = WithId<Match>;
 const roundName = (r: number) => (r === 1 ? "Final" : r === 0 ? "Third place" : r === 2 ? "Semi-finals" : r === 4 ? "Quarter-finals" : `Last ${r * 2}`);
@@ -60,7 +60,7 @@ function Matches({ activity, matches, teams, blocked }: { activity: WithId<Activ
   return (
     <>
       <div className="row">
-        <Select aria-label="Pool or round" style={{ width: "auto" }} value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <Select aria-label="Pool or round" className="input fit" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">Every pool and round</option>
           {names.map((n) => (
             <option key={n}>{n}</option>
@@ -119,9 +119,7 @@ function FixtureRow({ activity, match: m, teams, blocked }: { activity: WithId<A
         <NumberInput aria-label={`Score, ${teams.get(m.a ?? "")?.name}`} value={m.sa ?? null} disabled={blocked} onChange={(v) => goal("sa", v)} />
         <span aria-hidden>–</span>
         <NumberInput aria-label={`Score, ${teams.get(m.b ?? "")?.name}`} value={m.sb ?? null} disabled={blocked} onChange={(v) => goal("sb", v)} />
-        <Button kind="quiet" className="btn-small" aria-label="More for this match" disabled={blocked} onClick={() => setMore(true)}>
-          ⋯
-        </Button>
+        <IconButton icon="more" label="More for this match" disabled={blocked} onClick={() => setMore(true)} />
       </div>
       {side("b")}
       {m.court || m.time || result === "draw" || m.forfeit ? (
@@ -181,7 +179,7 @@ function Standings({ activity, matches, teams, ids }: { activity: WithId<Activit
             <tr key={r.teamId}>
               {places ? <td className="place">{r.place ?? "–"}</td> : null}
               <td>
-                <span className="row">
+                <span className="team">
                   <TeamNumber n={teams.get(r.teamId)?.number ?? ""} /> {teams.get(r.teamId)?.name}
                 </span>
               </td>
@@ -288,7 +286,22 @@ function DrawDialog({ activity, matches, all, ids, teams, onClose }: { activity:
     );
   }
   return (
-    <Dialog title={`Draw for ${activity.name}`} onClose={onClose} wide>
+    <Dialog
+      title={`Draw for ${activity.name}`}
+      onClose={onClose}
+      wide
+      actions={
+        !matches.length ? (
+          <Button kind="main" disabled={players.length < 2} onClick={() => void makePools()}>
+            Create {plural(pools.reduce((n, [, p]) => n + (p.length * (p.length - 1)) / 2, 0), "match", "matches")}
+          </Button>
+        ) : (
+          <Button kind="danger" onClick={() => setErase(true)}>
+            Remove all matches and start again
+          </Button>
+        )
+      }
+    >
       {!matches.length ? (
         <>
           {havePools ? <Check label="Use the pools from the team list" checked={useOwn} onChange={setUseOwn} /> : null}
@@ -297,21 +310,18 @@ function DrawDialog({ activity, matches, all, ids, teams, onClose }: { activity:
               <NumberInput value={count} onChange={(v) => setCount(v && v >= 1 ? Math.floor(v) : null)} style={{ width: "7rem" }} />
             </Field>
           ) : null}
-          <div className="cols">
+          <div className="pools">
             {pools.map(([name, list]) => (
               <div key={name}>
                 <h3>Pool {name}</h3>
                 {list.map((id) => (
-                  <div key={id}>
-                    {teams.get(id)!.number} {teams.get(id)!.name}
+                  <div key={id} className="team">
+                    <TeamNumber n={teams.get(id)!.number} /> {teams.get(id)!.name}
                   </div>
                 ))}
               </div>
             ))}
           </div>
-          <Button kind="main" disabled={players.length < 2} onClick={() => void makePools()}>
-            Create {plural(pools.reduce((n, [, p]) => n + (p.length * (p.length - 1)) / 2, 0), "match", "matches")}
-          </Button>
         </>
       ) : (
         <>
@@ -323,9 +333,11 @@ function DrawDialog({ activity, matches, all, ids, teams, onClose }: { activity:
                 <NumberInput value={advance} onChange={(v) => setAdvance(v && v >= 1 ? Math.floor(v) : null)} style={{ width: "7rem" }} />
               </Field>
               <p className="soft">{qualified.map((id) => teams.get(id)?.name).join(", ")}</p>
-              <Button kind="main" disabled={qualified.length < 2} onClick={() => void startKnockout()}>
-                Start with {qualified.length === 2 ? "the final" : roundName(bracket(qualified).length).toLowerCase()}
-              </Button>
+              <div>
+                <Button kind="main" disabled={qualified.length < 2} onClick={() => void startKnockout()}>
+                  Start with {qualified.length === 2 ? "the final" : roundName(bracket(qualified).length).toLowerCase()}
+                </Button>
+              </div>
             </section>
           ) : last === 1 ? (
             <p>The final is drawn. There is nothing left to add.</p>
@@ -333,18 +345,16 @@ function DrawDialog({ activity, matches, all, ids, teams, onClose }: { activity:
             <section className="stack">
               <h3>Next round</h3>
               {settled ? (
-                <Button kind="main" onClick={() => void nextRound()}>
-                  Send the winners to the {roundName(last / 2).toLowerCase()}
-                </Button>
+                <div>
+                  <Button kind="main" onClick={() => void nextRound()}>
+                    Send the winners to the {roundName(last / 2).toLowerCase()}
+                  </Button>
+                </div>
               ) : (
                 <p>Every match in the {roundName(last).toLowerCase()} needs a winner first.</p>
               )}
             </section>
           )}
-          <hr />
-          <Button kind="danger" onClick={() => setErase(true)}>
-            Remove all matches and start again
-          </Button>
         </>
       )}
     </Dialog>

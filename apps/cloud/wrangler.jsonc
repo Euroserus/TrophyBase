@@ -20,9 +20,17 @@
   "durable_objects": {
     "bindings": [
       { "name": "COMP", "class_name": "Competition" },
-      { "name": "REGISTRY", "class_name": "Registry" }
+      { "name": "REGISTRY", "class_name": "Registry" },
+      { "name": "ACCOUNTS", "class_name": "Accounts" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Competition", "Registry"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Competition", "Registry"] },
+    { "tag": "v2", "new_sqlite_classes": ["Accounts"] }
+  ],
+  // To send emails (confirming addresses, forgotten passwords) you need the Workers paid plan and
+  // Email Sending set up for your domain. Then remove the // from both of these.
+  // "send_email": [{ "name": "EMAIL" }],
+  // "vars": { "EMAIL_FROM": "noreply@trophybase.org" },
   "observability": { "enabled": true }
 }

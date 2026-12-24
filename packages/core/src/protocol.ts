@@ -7,8 +7,8 @@ export interface Health {
   kind: "cloud" | "hub";
   version: string;
   time: number;
-  /** Set when creating competitions here needs a key. */
-  createKeyNeeded: boolean;
+  /** Set when creating competitions here needs an approved account. See docs/accounts.md. */
+  accountNeeded: boolean;
 }
 
 export interface Me extends Member {
@@ -26,7 +26,6 @@ export interface Session {
 export interface CreateRequest {
   name: string;
   code: string;
-  createKey?: string;
   owner: { name: string; username: string; password: string };
   docs: { entity: Doc["entity"]; key: string; data: unknown }[];
 }

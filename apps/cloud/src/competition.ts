@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import type { CreateRequest, Role, Session } from "@trophybase/core";
-import { bearer, CompStore, createComp, errorResponse, handleComp, HttpError, linkHub, sha256 } from "@trophybase/core/server";
+import type { CompSettings, CreateRequest, Role, Session } from "@trophybase/core";
+import { bearer, CompStore, createComp, errorResponse, handleComp, HttpError, linkHub, openAsOwner, sha256 } from "@trophybase/core/server";
 import type { Sql } from "@trophybase/core/server";
 import type { Env } from "./index.ts";
 
@@ -36,6 +36,23 @@ export class Competition extends DurableObject<Env> {
     const token = authorization.replace(/^Bearer /, "");
     const session = this.store.session(await sha256(token));
     return session?.kind === "user" ? (this.store.access(session.member)?.me.role ?? null) : null;
+  }
+
+  /** Without a name while a PC is still copying it here. */
+  summary(): { code: string; name: string; createdAt: number } | null {
+    if (!this.store.exists()) return null;
+    return { code: this.store.meta("code")!, name: this.store.doc<CompSettings>("comp", "main")?.data?.name ?? "", createdAt: this.store.createdAt() };
+  }
+
+  /** For the account that put this here. Null when nobody in it is an owner. */
+  async openAsOwner(): Promise<Session | null> {
+    return this.store.exists() ? openAsOwner(this.store, "Opened from the account page") : null;
+  }
+
+  /** Delete everything. From then on this answers like a competition that never was. */
+  async wipe(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) ws.close(1000, "deleted");
+    await this.ctx.storage.deleteAll();
   }
 
   override async fetch(request: Request): Promise<Response> {

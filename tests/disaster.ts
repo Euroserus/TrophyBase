@@ -4,10 +4,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { canonical } from "../packages/core/src/index.ts";
-import { addMember, call, Device, newComp, PASSWORD, until } from "./client.ts";
+import { addMember, call, Device, newAdmin, newComp, PASSWORD, SETUP_KEY, until } from "./client.ts";
 import { remove, startCloud, startHub, tempDir } from "./servers.mjs";
 
-const KEY = "organiser-key";
 const LOCAL = { "x-trophybase": "1" };
 type Server = Awaited<ReturnType<typeof startHub>>;
 let cloud: Server;
@@ -15,7 +14,7 @@ let hub: Server;
 const dirs: string[] = [];
 
 before(async () => {
-  cloud = await startCloud(8797, undefined, { CREATE_KEY: KEY });
+  cloud = await startCloud(8797, undefined, { SETUP_KEY });
   hub = await startHub(8796);
   dirs.push(cloud.data, hub.data);
 });
@@ -27,6 +26,15 @@ after(async () => {
 
 const local = (path: string, body?: unknown) => call(hub.base, `/hub/${path}`, { headers: LOCAL, body });
 const status = async (id: string) => (await local("info")).body.comps.find((c: any) => c.id === id).cloud;
+
+/** Link this PC to an approved account on the website, as an organiser does in the browser. */
+async function linkAccount(): Promise<void> {
+  const admin = await newAdmin(cloud.base);
+  const { body } = await local("account/start", { url: cloud.base });
+  const answer = { userCode: body.waiting.userCode, allow: true };
+  assert.equal((await call(cloud.base, "/api/account/device/confirm", { headers: admin, body: answer })).status, 200);
+  await until("the PC to be linked", async () => (await local("account")).body.account?.status === "approved");
+}
 
 /** Every document a device can see, ready to compare. */
 async function picture(d: Device): Promise<string> {
@@ -44,9 +52,10 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
   let onCloud!: Device;
   let phone!: Device;
 
-  await t.test("copying to the cloud needs the organiser key", async () => {
-    assert.equal((await local("upload", { compId, url: cloud.base, createKey: "wrong" })).status, 400);
-    assert.equal((await local("upload", { compId, url: cloud.base, createKey: KEY })).status, 200);
+  await t.test("copying to the cloud needs an account", async () => {
+    assert.equal((await local("upload", { compId, url: cloud.base })).status, 401);
+    await linkAccount();
+    assert.equal((await local("upload", { compId, url: cloud.base })).status, 200);
     await until("the first copy", async () => (await status(compId)).upToDate);
     // Accounts made on the PC work in the cloud.
     onCloud = await Device.login(cloud.base, code, "olive", PASSWORD);
@@ -83,7 +92,7 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
     await assert.rejects(phone.sync());
     await until("the PC to notice", async () => !!(await status(compId)).error);
     assert.equal(phone.outbox.length, 1);
-    cloud = await startCloud(8797, cloud.data, { CREATE_KEY: KEY });
+    cloud = await startCloud(8797, cloud.data, { SETUP_KEY });
     await phone.sync();
     await agree(onHub, onCloud);
     assert.deepEqual(onHub.get("score", "a2/t1/c2"), { v: 4 });
@@ -120,9 +129,12 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
     await cloud.stop();
     const empty = tempDir();
     dirs.push(empty);
-    cloud = await startCloud(8797, empty, { CREATE_KEY: KEY });
+    cloud = await startCloud(8797, empty, { SETUP_KEY });
     await until("the PC to notice", async () => !!(await status(compId)).error);
-    assert.equal((await local("upload", { compId, url: cloud.base, createKey: KEY })).status, 200);
+    // The accounts are gone too, so the organiser starts again there.
+    assert.equal((await local("upload", { compId, url: cloud.base })).status, 401);
+    await linkAccount();
+    assert.equal((await local("upload", { compId, url: cloud.base })).status, 200);
     await until("the copy", async () => (await status(compId)).upToDate);
     onCloud = await Device.login(cloud.base, code, "olive", PASSWORD);
     assert.equal(await picture(onCloud), whole);

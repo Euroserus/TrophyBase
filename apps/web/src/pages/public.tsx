@@ -34,7 +34,7 @@ export function PublicPage({ code }: { code: string }) {
   const trophy = results?.trophies[Number(open)];
   return (
     <>
-      <header className="hero" style={results?.comp.accent ? { background: results.comp.accent } : undefined}>
+      <header className="hero" style={results?.comp.accent ? ({ "--comp": results.comp.accent } as object) : undefined}>
         <div className="hero-in">
           <div>
             <h1>{page?.name ?? "Results"}</h1>
@@ -63,7 +63,7 @@ export function PublicPage({ code }: { code: string }) {
                       <tr key={i} className={r.place <= 3 ? "podium" : ""}>
                         <td className="place">{r.place}</td>
                         <td>
-                          <span className="row">
+                          <span className="team">
                             <TeamNumber n={r.number} /> {r.team}
                           </span>
                         </td>

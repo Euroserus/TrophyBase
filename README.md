@@ -39,7 +39,14 @@ Updates are signed. The private key is in the repository secrets and in `~/.taur
 npm run cloud:deploy
 ```
 
-The first time, a browser opens to sign in to Cloudflare. This sign-in is kept apart from any other on the PC. At the end it prints an **organiser key**, which is needed to create competitions there so that strangers cannot. Judges never need it. Run the same command again to update the site; `npm run cloud:login` switches to another account.
+The first time, a browser opens to sign in to Cloudflare. This sign-in is kept apart from any other on the PC. Run the same command again to update the site; `npm run cloud:login` switches to another account.
+
+Putting a competition on the website needs an account that an administrator approved ([how accounts work](docs/accounts.md)). Judges and the desktop app on its own never need one. To become the first administrator, sign up on `/account` and enter the **setup key** that the deployment prints (also in `local/cloudflare/setup-key.txt`). Then approve the others on `/admin`. Keep the key safe: whoever has it can become an administrator.
+
+Optional:
+
+- **Google sign-in.** In the [Google console](https://console.cloud.google.com/auth/clients), make an OAuth client of the type "Web application" with the redirect address `https://trophybase.org/api/account/google/callback`. Save the JSON file it offers as `local/cloudflare/google.json` and deploy again.
+- **Emails** for confirming addresses and forgotten passwords. This needs the Workers paid plan and Email Sending switched on for the domain. Then remove the `//` before `send_email` and `vars` in `apps/cloud/wrangler.jsonc`, put your sender address there, and deploy again. Without emails, an administrator makes a password link and passes it on.
 
 The free plan allows 100 000 database writes a day and each mark uses about five, so it covers roughly 20 000 marks a day. A Gordon Shield with 40 teams adds up to about 9 000 marks. If the limit is reached, the website stops until midnight UTC. Phones and the desktop app keep working and catch up afterwards, but for a big weekend the paid plan (from 5 USD a month) removes the worry.
 
@@ -49,6 +56,7 @@ The free plan allows 100 000 database writes a day and each mark uses about five
 npm test                 scoring rules, sync, templates, and results of two real past competitions
 npm run test:cloud       how a server must behave, against the Cloudflare Worker
 npm run test:hub         the same tests against the desktop app's server
+npm run test:accounts    signing in, approval, administrators, and what must be refused
 npm run test:disaster    dead internet, a killed PC, a wiped server, restoring backups
 npm run test:e2e         the real app in real browsers (add "-- webkit" for Safari's engine)
 node tests/desktop.mjs   the built Windows app

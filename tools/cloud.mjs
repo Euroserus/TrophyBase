@@ -1,6 +1,6 @@
 /**
  * Puts the website on Cloudflare: `npm run cloud:deploy`. The first run opens a browser to sign in
- * and makes an organiser key.
+ * and makes a setup key, for the first administrator.
  *
  * The sign-in is kept in local/cloudflare, apart from any other wrangler login on this PC, so this
  * can only ever deploy to the account chosen here. `npm run cloud:login` changes that account.
@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const home = join(root, "local/cloudflare");
-const keyFile = join(home, "organiser-key.txt");
+const keyFile = join(home, "setup-key.txt");
+const googleFile = join(home, "google.json");
+const SITE = "https://trophybase.org";
 mkdirSync(home, { recursive: true });
 
 // A token from another project would quietly win over the login chosen here.
@@ -40,12 +42,36 @@ if (process.argv[2] === "login") process.exit(0);
 
 if (!existsSync(keyFile)) {
   const letters = "abcdefghjkmnpqrstuvwxyz23456789"; // none that look alike
-  writeFileSync(keyFile, Array.from({ length: 16 }, () => letters[randomInt(letters.length)]).join("").replace(/(.{4})(?=.)/g, "$1-"));
+  writeFileSync(keyFile, Array.from({ length: 20 }, () => letters[randomInt(letters.length)]).join("").replace(/(.{4})(?=.)/g, "$1-"));
 }
 const key = readFileSync(keyFile, "utf8").trim();
+const google = googleClient();
 const secrets = join(home, "secrets.json");
-writeFileSync(secrets, JSON.stringify({ CREATE_KEY: key }));
-// The key goes up together with the site, so there is never a moment without one.
+writeFileSync(secrets, JSON.stringify({ SETUP_KEY: key, ...google }));
+// The secrets go up together with the site, so there is never a moment without them.
 const done = wrangler(["deploy", "--secrets-file", secrets]);
-if (done.status === 0) console.log(`\nOrganiser key, needed to create competitions there: ${key}\nIt is also in ${keyFile}`);
-process.exit(done.status ?? 1);
+if (done.status !== 0) process.exit(done.status ?? 1);
+console.log(`
+Setup key: ${key}
+It is also in ${keyFile}
+To become an administrator, sign up on ${SITE}/account and enter it there. Everybody else waits until an
+administrator approves them on ${SITE}/admin. Keep the key: it is also the way back in.
+
+${google ? "Google sign-in is switched on. In the Google console" : `To offer Google sign-in, make an OAuth client of the type "Web application" in the Google console,
+save its JSON file as ${googleFile} and deploy again. There`} the redirect address must be exactly
+${SITE}/api/account/google/callback`);
+
+/** The file as Google downloads it, or just its client_id and client_secret. */
+function googleClient() {
+  if (!existsSync(googleFile)) return null;
+  let id, secret;
+  try {
+    const file = JSON.parse(readFileSync(googleFile, "utf8").replace(/^\uFEFF/, ""));
+    ({ client_id: id, client_secret: secret } = file.web ?? { client_id: file.client_id ?? file.GOOGLE_CLIENT_ID, client_secret: file.client_secret ?? file.GOOGLE_CLIENT_SECRET });
+  } catch {}
+  if (typeof id !== "string" || typeof secret !== "string" || !id || !secret) {
+    console.error(`${googleFile} has no client_id and client_secret of a web application. Nothing was deployed.`);
+    process.exit(1);
+  }
+  return { GOOGLE_CLIENT_ID: id.trim(), GOOGLE_CLIENT_SECRET: secret.trim() };
+}

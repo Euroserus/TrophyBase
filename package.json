@@ -20,6 +20,7 @@
     "test:cloud": "node tests/run-conformance.mjs cloud",
     "test:hub": "node tests/run-conformance.mjs hub",
     "test:disaster": "node --test tests/disaster.ts",
+    "test:accounts": "node --test tests/accounts.ts",
     "test:e2e": "node tests/e2e.mjs"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { clock, formatValue, num, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useResults, useStatus, useTask } from "../lib/hooks.ts";
-import { Button, Dialog, Empty, Problem, Select } from "../ui.tsx";
+import { Button, Dialog, Empty, PageHead, Problem, Select } from "../ui.tsx";
 
 /** Things a scorer should look at. Counted in the navigation. */
 export function useAttention(): { conflicts: Doc[]; total: number } {
@@ -88,25 +88,26 @@ export function ProgressPage() {
     <main className="page page-wide">
       {conflicts.length ? <Conflicts conflicts={conflicts} /> : null}
       {access.at("admin") ? <Waiting /> : null}
-      <div className="row between">
-        <div>
-          <h1>{total ? `${Math.floor((done / total) * 100)}% marked` : "Nothing to mark yet"}</h1>
-          <p className="soft">{total ? `${plural(total - done, "sheet", "sheets")} outstanding of ${total}` : "Add teams and activities under Set up."}</p>
-        </div>
-        <div className="row">
-          {access.at("scorer") ? <Button onClick={() => setRecent(true)}>Latest changes</Button> : null}
-          {state.sections.length > 1 ? (
-            <Select aria-label="Section" style={{ width: "auto" }} value={section} onChange={(e) => setSection(e.target.value)}>
-              <option value="">Every section</option>
-              {state.sections.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          ) : null}
-        </div>
-      </div>
+      <PageHead
+        title={total ? `${Math.floor((done / total) * 100)}% marked` : "Nothing to mark yet"}
+        actions={
+          <>
+            {access.at("scorer") ? <Button onClick={() => setRecent(true)}>Latest changes</Button> : null}
+            {state.sections.length > 1 ? (
+              <Select aria-label="Section" className="input fit" value={section} onChange={(e) => setSection(e.target.value)}>
+                <option value="">Every section</option>
+                {state.sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+          </>
+        }
+      >
+        {total ? `${plural(total - done, "sheet", "sheets")} outstanding of ${total}` : "Add teams and activities under Set up."}
+      </PageHead>
       {total ? (
         <>
           <div className="legend" aria-hidden>
@@ -139,7 +140,7 @@ export function ProgressPage() {
                     <tr key={a.id}>
                       <th scope="row">
                         <Link href={`/score/${a.id}`}>
-                          {a.number}. {a.name}
+                          <span className="ref">{a.number}.</span> <span>{a.name}</span>
                         </Link>
                       </th>
                       {teams.map((t) => {
@@ -156,7 +157,7 @@ export function ProgressPage() {
                           </td>
                         );
                       })}
-                      <td className="num" style={{ padding: "0 .6rem" }}>
+                      <td className="num">
                         {left || "✓"}
                       </td>
                     </tr>
@@ -187,7 +188,7 @@ function Conflicts({ conflicts }: { conflicts: Doc[] }) {
         {conflicts.map((d) => {
           const versions: Alternative[] = [{ hlc: d.hlc, data: d.data, actor: d.actor, at: d.at }, ...d.alts!];
           return (
-            <li key={`${d.entity}:${d.key}`} className="stack-s" style={{ padding: ".75rem .9rem" }}>
+            <li key={`${d.entity}:${d.key}`} className="stack-s conflict">
               <strong>{describeKey(state, d)}</strong>
               <div className="row">
                 {versions.map((v) => (
@@ -241,7 +242,7 @@ function Waiting() {
       <Problem>{task.error}</Problem>
       <ul className="list">
         {held.map((q) => (
-          <li key={q.event.hlc} className="item" style={{ cursor: "default" }}>
+          <li key={q.event.hlc} className="item item-still">
             <span className="item-main">
               <strong>
                 {describeKey(state, q.event)} → {describeData(state, q.event, q.event.data)}

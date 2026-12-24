@@ -1,18 +1,28 @@
 import { DurableObject } from "cloudflare:workers";
 import { CONFIG_ENTITIES, randomId } from "@trophybase/core";
-import type { Template, TemplateCard } from "@trophybase/core";
+import type { Id, OnlineComp, Template, TemplateCard } from "@trophybase/core";
 import type { Env } from "./index.ts";
 
 const MAX_TEMPLATE = 1024 * 1024;
+const RELEASES = "https://github.com/Euroserus/TrophyBase/releases";
+const LATEST = "https://api.github.com/repos/Euroserus/TrophyBase/releases/latest";
+export type Computer = "windows" | "mac";
+type Installers = { until: number } & Partial<Record<Computer, string>>;
 
-/** Which code belongs to which competition, and the public template gallery. */
+/** Which code belongs to which competition, who put it here, and the public template gallery. */
 export class Registry extends DurableObject<Env> {
+  private asking: Promise<void> | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, comp TEXT NOT NULL) WITHOUT ROWID`);
     ctx.storage.sql.exec(
       `CREATE TABLE IF NOT EXISTS templates (
          id TEXT PRIMARY KEY, comp TEXT NOT NULL, published INTEGER NOT NULL, card TEXT NOT NULL, body TEXT NOT NULL) WITHOUT ROWID`,
+    );
+    // Competitions from before there were accounts have a code but no row here.
+    ctx.storage.sql.exec(
+      `CREATE TABLE IF NOT EXISTS comps (id TEXT PRIMARY KEY, account TEXT, name TEXT NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID`,
     );
   }
 
@@ -28,6 +38,73 @@ export class Registry extends DurableObject<Env> {
 
   release(code: string, comp: string): void {
     this.ctx.storage.sql.exec(`DELETE FROM codes WHERE code = ? AND comp = ?`, code, comp);
+  }
+
+  record(comp: Id, account: Id, name: string): void {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO comps (id, account, name, created) VALUES (?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET account = excluded.account, name = excluded.name, created = excluded.created`,
+      comp,
+      account,
+      name,
+      Date.now(),
+    );
+  }
+
+  /** All of them, or one account's. The name is the one it started with. */
+  comps(account?: Id): (OnlineComp & { account: Id | null })[] {
+    return this.ctx.storage.sql
+      .exec(
+        `SELECT c.comp AS id, c.code, k.account, COALESCE(k.name, '') AS name, COALESCE(k.created, 0) AS createdAt
+         FROM codes c LEFT JOIN comps k ON k.id = c.comp WHERE ?1 IS NULL OR k.account = ?1`,
+        account ?? null,
+      )
+      .toArray() as unknown as (OnlineComp & { account: Id | null })[];
+  }
+
+  counts(): Record<Id, number> {
+    const rows = this.ctx.storage.sql.exec(`SELECT account, COUNT(*) AS n FROM comps WHERE account IS NOT NULL GROUP BY account`).toArray();
+    return Object.fromEntries(rows.map((r) => [r.account as string, r.n as number]));
+  }
+
+  disown(account: Id): void {
+    this.ctx.storage.sql.exec(`UPDATE comps SET account = NULL WHERE account = ?`, account);
+  }
+
+  /** The competition was deleted: its code is free again and its templates are gone. */
+  forget(comp: Id): void {
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec(`DELETE FROM codes WHERE comp = ?`, comp);
+      this.ctx.storage.sql.exec(`DELETE FROM templates WHERE comp = ?`, comp);
+      this.ctx.storage.sql.exec(`DELETE FROM comps WHERE id = ?`, comp);
+    });
+  }
+
+  /**
+   * Where to download the app. GitHub only answers a few questions an hour from one address, and
+   * Workers share theirs with strangers, so ask seldom and keep the last good answer.
+   */
+  async installer(computer: Computer): Promise<string> {
+    const kept = this.ctx.storage.kv.get<Installers>("installers");
+    if (!kept || Date.now() > kept.until) await (this.asking ??= this.askGitHub(kept).finally(() => (this.asking = null)));
+    return this.ctx.storage.kv.get<Installers>("installers")?.[computer] ?? `${RELEASES}/latest`;
+  }
+
+  private async askGitHub(kept?: Installers): Promise<void> {
+    try {
+      const r = await fetch(this.env.GITHUB_LATEST_URL || LATEST, {
+        headers: { "user-agent": "TrophyBase", accept: "application/vnd.github+json" },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+      const { assets } = (await r.json()) as { assets: { name: string; browser_download_url: string }[] };
+      const find = (end: string) =>
+        assets.find((a) => a.name.endsWith(end) && a.browser_download_url.startsWith(`${RELEASES}/download/`))?.browser_download_url;
+      this.ctx.storage.kv.put("installers", { until: Date.now() + 10 * 60_000, windows: find("_x64-setup.exe"), mac: find(".dmg") } satisfies Installers);
+    } catch (e) {
+      console.warn("Could not ask for the newest release:", e);
+      this.ctx.storage.kv.put("installers", { ...kept, until: Date.now() + 60_000 } satisfies Installers);
+    }
   }
 
   listTemplates(): TemplateCard[] {

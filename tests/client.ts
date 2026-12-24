@@ -1,6 +1,6 @@
 /** A bare-bones device for tests: talks to a server exactly as a phone would. */
 import { Clock, foldKey, parentsFor, randomId } from "../packages/core/src/index.ts";
-import type { Doc, Entity, Session, SyncResponse, TbEvent } from "../packages/core/src/index.ts";
+import type { AccountState, Doc, Entity, Health, Session, SyncResponse, TbEvent } from "../packages/core/src/index.ts";
 
 export interface Reply<T = any> {
   status: number;
@@ -93,13 +93,55 @@ export const newCode = () => `T${randomId(7).toUpperCase()}`;
 const criteria = { kind: "criteria", criteria: [{ id: "c1", name: "Neat", kind: "points", max: 5 }, { id: "c2", name: "Tight", kind: "points", max: 5 }] };
 const activity = (name: string, extra = {}) => ({ number: "1", name, order: 1, status: "open", sectionId: "s1", scoring: criteria, ...extra });
 
+export const SETUP_KEY = "setup-key-for-tests";
+
+/** What a browser signed in to the website sends along. */
+export type Browser = { cookie: string; origin: string };
+
+/** Take over the cookie that an answer sets, as a browser would. */
+export function browserOf(base: string, r: Response): Browser {
+  const cookie = r.headers.getSetCookie().find((c) => c.startsWith("tb="));
+  if (!cookie) throw new Error(`no sign-in: ${r.status}`);
+  return { cookie: cookie.split(";")[0]!, origin: base };
+}
+
+/** Sign up on the website. The account still has to be approved. */
+export async function signUp(base: string, person: { name: string; email: string; password: string; about?: string }): Promise<Browser> {
+  const r = await fetch(`${base}/api/account/signup`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ about: "", ...person }),
+  });
+  if (r.status !== 200) throw new Error(`sign up: ${r.status} ${await r.text()}`);
+  return browserOf(base, r);
+}
+
+/** An approved account, made the way the first administrator of a new server makes theirs. */
+export async function newAdmin(base: string, key = SETUP_KEY): Promise<Browser> {
+  const browser = await signUp(base, { name: "Ada Admin", email: `ada-${randomId(8)}@example.org`, password: "a-long-password" });
+  const r = await call<AccountState>(base, "/api/account/setup", { headers: browser, body: { key } });
+  if (r.body.account?.status !== "approved") throw new Error(`setup: ${r.status} ${JSON.stringify(r.body)}`);
+  return browser;
+}
+
+const organisers = new Map<string, Promise<Browser | undefined>>();
+/** Somebody who may create competitions there. The hub asks for nobody. */
+export function organiser(base: string): Promise<Browser | undefined> {
+  let who = organisers.get(base);
+  if (!who) {
+    who = call<Health>(base, "/api/health").then((r) => (r.body.accountNeeded ? newAdmin(base) : undefined));
+    organisers.set(base, who);
+  }
+  return who;
+}
+
 /** A competition with an owner, two activities in one section and one outside it. */
 export async function newComp(base: string, code = newCode()): Promise<Device> {
   const r = await call<Session>(base, "/api/comps", {
+    headers: await organiser(base),
     body: {
       name: "Test comp",
       code,
-      createKey: process.env.CREATE_KEY,
       owner: { name: "Olive Owner", username: "olive", password: PASSWORD },
       docs: [
         { entity: "section", key: "s1", data: { name: "Building", order: 1 } },

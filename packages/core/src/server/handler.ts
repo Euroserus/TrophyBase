@@ -72,6 +72,15 @@ export async function createComp(store: CompStore, compId: string, r: CreateRequ
   return startSession(store, ownerId, "Created here");
 }
 
+/**
+ * A session for the owner of this competition, for whoever put it here. The first owner may have
+ * been removed or demoted since, and stays that way: then it is another one, or nobody.
+ */
+export async function openAsOwner(store: CompStore, label: string): Promise<Session | null> {
+  const owner = store.owners()[0];
+  return owner === undefined ? null : startSession(store, owner, label);
+}
+
 async function startSession(store: CompStore, memberId: string, label: string): Promise<Session> {
   const token = newToken();
   store.addSession(await sha256(token), memberId, label);

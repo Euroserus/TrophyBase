@@ -8,6 +8,64 @@ export function Button({ kind = "plain", big, className = "", type = "button", .
   return <button type={type} className={`btn btn-${kind} ${big ? "btn-big" : ""} ${className}`} {...rest} />;
 }
 
+const ICONS = {
+  close: "M4 4l8 8M12 4l-8 8",
+  up: "M8 13V3M4 7l4-4 4 4",
+  down: "M8 3v10M4 9l4 4 4-4",
+  left: "M10 3L5 8l5 5",
+  right: "M6 3l5 5-5 5",
+  more: "M3 8h.01M8 8h.01M13 8h.01",
+  minus: "M3 8h10",
+  plus: "M3 8h10M8 3v10",
+} as const;
+
+export function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden>
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+/** A button that is only a picture, so it always needs words for a screen reader. */
+export function IconButton({ icon, label, small, className = "", ...rest }: { icon: keyof typeof ICONS; label: string; small?: boolean } & Omit<ButtonProps, "children" | "big">) {
+  return (
+    <Button kind="quiet" aria-label={label} className={`btn-icon ${small ? "btn-small" : ""} ${className}`} {...rest}>
+      <Icon name={icon} />
+    </Button>
+  );
+}
+
+/** The top of every page: where you came from, what this is, and what you can do with it. */
+export function PageHead({ title, children, back, actions, sticky }: { title: ReactNode; children?: ReactNode; back?: ReactNode; actions?: ReactNode; sticky?: boolean }) {
+  return (
+    <header className={`page-head ${sticky ? "page-head-sticky" : ""}`}>
+      <div className="page-head-text">
+        {back}
+        <h1>{title}</h1>
+        {children ? <p>{children}</p> : null}
+      </div>
+      {actions ? <div className="row">{actions}</div> : null}
+    </header>
+  );
+}
+
+/** Part of a `.sections` panel: heading on the left, contents on the right. `wide` puts them below each other. */
+export function Section({ title, hint, children, wide, actions }: { title: string; hint?: ReactNode; children: ReactNode; wide?: boolean; actions?: ReactNode }) {
+  return (
+    <section className={`section ${wide ? "section-wide" : ""}`}>
+      <div className={`section-head ${actions ? "row between" : ""}`}>
+        <div>
+          <h2>{title}</h2>
+          {hint ? <p>{hint}</p> : null}
+        </div>
+        {actions}
+      </div>
+      <div className="section-body">{children}</div>
+    </section>
+  );
+}
+
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {
   return (
     <label className="field">
@@ -88,9 +146,7 @@ export function Dialog({ title, onClose, children, actions, wide }: { title: str
     >
       <header className="dialog-head">
         <h2 id={id}>{title}</h2>
-        <Button kind="quiet" aria-label="Close" onClick={onClose}>
-          ✕
-        </Button>
+        <IconButton icon="close" label="Close" onClick={onClose} />
       </header>
       <div className="dialog-body">{children}</div>
       {actions ? <footer className="dialog-foot">{actions}</footer> : null}

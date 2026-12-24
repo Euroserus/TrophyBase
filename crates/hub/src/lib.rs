@@ -3,6 +3,7 @@
 //! there is a connection.
 
 mod access_import;
+mod account;
 mod api;
 mod backup;
 mod cloud;
@@ -57,6 +58,8 @@ pub(crate) struct Hub {
     pub data: PathBuf,
     pub port: u16,
     pub http: reqwest::Client,
+    /// Who may put competitions on the website from here.
+    pub account: Mutex<account::AccountLink>,
     comps: RwLock<HashMap<String, Arc<Comp>>>,
     /// Codes, cloud links and settings.
     db: Mutex<Connection>,
@@ -81,9 +84,11 @@ impl Hub {
                 .user_agent("TrophyBase-PC")
                 .build()
                 .map_err(io::Error::other)?,
+            account: Mutex::default(),
             comps: RwLock::default(),
             db: Mutex::new(db),
         });
+        *hub.account.lock().unwrap() = account::AccountLink::load(hub.setting("account"));
         let known: Vec<(String, String)> = {
             let db = hub.db();
             let mut q = db.prepare("SELECT id, code FROM comps").map_err(io::Error::other)?;

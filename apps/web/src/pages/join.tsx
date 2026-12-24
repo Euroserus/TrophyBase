@@ -4,7 +4,7 @@ import { Link, useLocation } from "wouter";
 import { api, ApiError, messageOf } from "../lib/api.ts";
 import { saveSession, savedSessions } from "../lib/db.ts";
 import { useTask } from "../lib/hooks.ts";
-import { Button, Field, Input, Notice, Problem } from "../ui.tsx";
+import { Button, Field, Input, Notice, PageHead, Problem } from "../ui.tsx";
 
 /** What a QR badge holds, after the # so that it never reaches a server log. */
 export const badgeLink = (origin: string, code: string, memberId: string, secret: string) => `${origin}/join/${code}#${memberId}.${secret}`;
@@ -49,11 +49,16 @@ export function JoinPage({ code: given }: { code?: string }) {
 
   return (
     <main className="page page-narrow">
-      <Link href="/app">← Start</Link>
-      <div className="stack-s">
-        <h1>{comp ?? "Sign in"}</h1>
-        <p className="soft">Competition code {code}</p>
-      </div>
+      <PageHead
+        back={
+          <Link className="crumb" href="/app">
+            ← Start
+          </Link>
+        }
+        title={comp ?? "Sign in"}
+      >
+        Competition code {code}
+      </PageHead>
       {missing ? <Notice kind="warn">There is no competition with this code here. Check the code with the organisers.</Notice> : null}
       {badge.current && task.busy ? <Notice>Signing you in with your badge…</Notice> : null}
       <form
@@ -75,7 +80,9 @@ export function JoinPage({ code: given }: { code?: string }) {
         </Button>
         <p className="small soft">You stay signed in on this device, and can score without a connection after this.</p>
       </form>
-      <Link href={`/r/${code}`}>See published results</Link>
+      <p className="small">
+        <Link href={`/r/${code}`}>See published results</Link>
+      </p>
     </main>
   );
 }

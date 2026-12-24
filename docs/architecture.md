@@ -22,7 +22,7 @@ Event ids are hybrid logical clock timestamps (`hlc.ts`), so an edit always sort
 
 The Worker (`apps/cloud` with `packages/core/src/server`) and the hub (`crates/hub`) answer the same API with the same SQLite tables. `tests/conformance.ts` runs against both. **Change them together**, along with the permission tables in `permissions.ts` and `permissions.rs`.
 
-- **Cloud**: one Durable Object per competition. Cloudflare can rewind its storage to any moment in the last 30 days. A `Registry` object maps codes to competitions and holds public templates.
+- **Cloud**: one Durable Object per competition. Cloudflare can rewind its storage to any moment in the last 30 days. A `Registry` object maps codes to competitions, remembers which account put each one there, and holds public templates. An `Accounts` object holds the organisers' accounts.
 - **Hub**: one SQLite file per competition, with `synchronous = FULL` so that an acknowledged mark survives a power cut. The Tauri app only opens a window on it; `cargo run -p trophybase-hub` runs it without one.
 
 Servers check who may write what. They do not calculate scores: every device does that from the same documents with `scoring.ts`.
@@ -31,7 +31,8 @@ Servers check who may write what. They do not calculate scores: every device doe
 
 | Path | For |
 | --- | --- |
-| `POST /api/comps` | Create a competition |
+| `POST /api/comps` | Create a competition. On the website this needs an approved account. |
+| `/api/account/*`, `/api/admin/*` | Organisers' accounts, only on the website. See [accounts](accounts.md). |
 | `POST /api/login` | Password or badge → token |
 | `POST /api/c/:id/sync` | Phones: send events, receive changed documents |
 | `POST /api/c/:id/replicate` | PC and cloud: exchange raw events |
@@ -47,6 +48,8 @@ A sync cursor is `epoch.view.sequence`. If the epoch or sequence does not fit, t
 ## Access
 
 Passwords are stored as PBKDF2-SHA-256 with 100 000 rounds, the most a Worker allows. Badges hold a random 128-bit secret. Session tokens and badge secrets are stored hashed. All of these replicate between cloud and PC, so that a sign-in works on both, but are never sent to phones. Five wrong passwords start a delay that doubles up to 15 minutes. Judges only receive marks for their own activities unless the organisers allow more.
+
+Organisers' accounts on the website are something else: they only decide who may put a competition there. See [accounts](accounts.md). Their logic is in `accounts.ts` and `account-handler.ts` in `packages/core/src/server`, and nothing that scores depends on it.
 
 A change that is refused (locked, frozen, not assigned) is put aside for an admin, not dropped.
 

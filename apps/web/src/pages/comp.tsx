@@ -57,18 +57,6 @@ function Frame() {
   const status = useStatus();
   const attention = useAttention();
   const [path] = useLocation();
-  const accent = settings.accent;
-  useEffect(() => {
-    if (!accent || !/^#[0-9a-f]{6}$/i.test(accent)) return;
-    const root = document.documentElement.style;
-    root.setProperty("--accent", accent);
-    root.setProperty("--accent-ink", readableOn(accent));
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", accent);
-    return () => {
-      root.removeProperty("--accent");
-      root.removeProperty("--accent-ink");
-    };
-  }, [accent]);
   useEffect(() => {
     document.title = `${settings.name} · TrophyBase`;
   }, [settings.name]);
@@ -104,20 +92,23 @@ function Frame() {
     <>
       <div className="bar">
         <div className="bar-in">
-          <Link href="~/app" aria-label="All competitions">
-            <img src="/icon.svg" alt="" width="36" height="36" />
-          </Link>
-          <h1>{settings.name}</h1>
+          <div className="bar-id">
+            <Link href="~/app" aria-label="All competitions">
+              <img src="/icon.svg" alt="" width="28" height="28" />
+            </Link>
+            {settings.accent ? <span className="comp-mark" style={{ "--comp": settings.accent } as object} /> : null}
+            <h1>{settings.name}</h1>
+          </div>
+          <nav className="nav" aria-label="Sections">
+            {nav.map(([href, label, count]) => (
+              <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
+                {label}
+                {count ? <span className="count">{count}</span> : null}
+              </Link>
+            ))}
+          </nav>
           <SyncPill />
         </div>
-        <nav className="nav" aria-label="Sections">
-          {nav.map(([href, label, count]) => (
-            <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
-              {label}
-              {count ? <span className="count">{count}</span> : null}
-            </Link>
-          ))}
-        </nav>
       </div>
       <Alerts />
       {status.phase === "loading" ? null : (
@@ -173,9 +164,8 @@ function Alerts() {
   const s = useStatus();
   const { settings } = useComp();
   const access = useAccess();
-  const wide = { maxWidth: "72rem", margin: "0 auto", padding: ".75rem 1rem 0" };
   return (
-    <div className="stack-s no-print" style={wide}>
+    <div className="alerts no-print">
       {s.storageError ? (
         <Notice kind="bad">
           <strong>This device cannot store marks.</strong> Write them on paper until this is fixed. Free up space, or open TrophyBase in a normal browser window. ({s.storageError})
@@ -228,14 +218,4 @@ function SignInAgain() {
       <Problem>{task.error}</Problem>
     </form>
   );
-}
-
-/** Black or white, whichever reads better on the competition's colour. */
-function readableOn(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (light + 0.05) >= (light + 0.05) / 0.05 ? "#ffffff" : "#000000";
 }

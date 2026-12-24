@@ -122,7 +122,7 @@ async fn health(State(hub): State<Arc<Hub>>, ConnectInfo(peer): ConnectInfo<Sock
         "kind": "hub",
         "version": env!("CARGO_PKG_VERSION"),
         "time": now(),
-        "createKeyNeeded": false,
+        "accountNeeded": false,
         "local": is_local(&peer, &headers),
         "comps": comps,
     }))

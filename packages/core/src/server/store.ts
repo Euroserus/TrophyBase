@@ -96,6 +96,18 @@ export class CompStore {
     return this.sql.all(`SELECT doc FROM docs WHERE entity = ?`, entity).map((r) => JSON.parse(r.doc as string) as Doc<T>);
   }
 
+  /** Everyone who is an owner now, whoever has been here longest first. */
+  owners(): Id[] {
+    return this.sql
+      .all(`SELECT key, MIN(seq) AS first FROM events WHERE entity = 'member' GROUP BY key ORDER BY first`)
+      .map((r) => r.key as Id)
+      .filter((id) => this.access(id)?.me.role === "owner");
+  }
+
+  createdAt(): number {
+    return Number(this.sql.all(`SELECT received FROM events ORDER BY seq LIMIT 1`)[0]?.received ?? 0);
+  }
+
   settings(): CompSettings {
     return { ...DEFAULT_SETTINGS, ...(this.doc<CompSettings>("comp", "main")?.data ?? {}) };
   }

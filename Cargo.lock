@@ -5281,6 +5281,7 @@ dependencies = [
  "getrandom 0.4.4",
  "if-addrs",
  "mime_guess",
+ "open",
  "pbkdf2",
  "reqwest",
  "rusqlite",

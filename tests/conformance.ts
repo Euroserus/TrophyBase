@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Clock } from "../packages/core/src/index.ts";
 import type { Session, SyncResponse, TbEvent } from "../packages/core/src/index.ts";
-import { addMember, call, Device, newCode, newComp, PASSWORD } from "./client.ts";
+import { addMember, call, Device, newCode, newComp, organiser, PASSWORD } from "./client.ts";
 
 const base = process.env.BASE!;
 
@@ -24,7 +24,7 @@ test("creating a competition", async (t) => {
     assert.equal(d.session.compId, owner.session.compId);
   });
   await t.test("refuses bad input", async () => {
-    const good = { name: "X", code: newCode(), createKey: process.env.CREATE_KEY, owner: { name: "O", username: "oo", password: PASSWORD }, docs: [] };
+    const good = { name: "X", code: newCode(), owner: { name: "O", username: "oo", password: PASSWORD }, docs: [] };
     for (const change of [
       { name: " " },
       { code: "a" },
@@ -33,7 +33,7 @@ test("creating a competition", async (t) => {
       { docs: [{ entity: "member", key: "x", data: {} }] },
       { docs: null },
     ]) {
-      assert.equal((await call(base, "/api/comps", { body: { ...good, ...change } })).status, 400, JSON.stringify(change));
+      assert.equal((await call(base, "/api/comps", { headers: await organiser(base), body: { ...good, ...change } })).status, 400, JSON.stringify(change));
     }
   });
 });

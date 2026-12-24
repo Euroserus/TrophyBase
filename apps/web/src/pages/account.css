@@ -1,0 +1,112 @@
+/* Accounts, linking a PC, and administration. Everything here starts with ac-. */
+.ac-bar { justify-content: space-between; flex-wrap: nowrap; }
+.ac-brand { display: inline-flex; align-items: center; gap: .6rem; min-height: var(--control); font-weight: 600; font-size: 1.0625rem; }
+.ac-brand img { display: block; }
+.btn.ac-ghost { background: none; border-color: rgb(255 255 255 / .3); color: #fff; }
+.btn.ac-ghost:hover { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .5); }
+.ac-card-page { max-width: 25rem; margin: 0 auto; padding: clamp(.5rem, 5vh, 3rem) 1rem 4rem; display: flex; flex-direction: column; gap: 1rem; }
+.ac-page { max-width: 48rem; }
+.ac-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.ac-card .btn { min-height: var(--control-big); }
+.ac-form { display: flex; flex-direction: column; gap: .75rem; }
+.ac-wait { min-height: 40vh; display: grid; place-items: center; color: var(--soft); opacity: 0; animation: ac-appear .2s .6s forwards; }
+@keyframes ac-appear { to { opacity: 1; } }
+
+/* Google's own rules for this button: their colours, their G, "Continue with Google". */
+.ac-google { display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: var(--control-big); padding: 0 .75rem; border: 1px solid #747775; border-radius: var(--radius); background: #fff; color: #1f1f1f; font: 500 .9375rem/1 Roboto, Arial, sans-serif; letter-spacing: .01em; text-decoration: none; }
+.ac-google:hover { background: #f7f8fa; }
+.ac-google svg { width: 18px; height: 18px; flex: none; }
+.ac-or { display: flex; align-items: center; gap: .75rem; color: var(--soft); font-size: .8125rem; }
+.ac-or::before, .ac-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+
+.ac-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.ac-pass { position: relative; }
+.ac-pass .input { padding-right: 4rem; }
+.ac-pass button { position: absolute; inset: 1px 1px 1px auto; border: 0; background: none; padding: 0 .8rem; color: var(--brand); font-size: .875rem; font-weight: 600; cursor: pointer; border-radius: var(--radius); }
+.ac-swap { text-align: center; }
+.ac-aside { display: flex; flex-direction: column; gap: .5rem; padding: 0 .25rem; }
+.ac-link { color: var(--brand); font-weight: 600; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+
+/* Signed in */
+.ac-page p { overflow-wrap: anywhere; }
+.ac-state h2::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .5rem; border-radius: 50%; background: var(--warn); vertical-align: .06em; }
+.ac-state-blocked h2::before { background: var(--bad); }
+.ac-form .input:read-only { background: var(--raised); color: var(--soft); }
+.ac-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.ac-head > p { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.ac-quote { margin: 0; padding: .5rem .75rem; background: var(--raised); border-radius: var(--radius); font-size: .9375rem; overflow-wrap: anywhere; white-space: pre-line; }
+.ac-rows { list-style: none; margin: 0; padding: 0; }
+.ac-rows > li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.ac-rows > li:last-child { padding-bottom: 0; }
+.section .ac-rows > li:first-child { border-top: 0; padding-top: 0; }
+.ac-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ac-main strong { font-weight: 600; }
+.ac-main > span:not(.ac-tags) { display: block; color: var(--soft); font-size: .875rem; }
+.ac-quiet summary { cursor: pointer; color: var(--soft); width: fit-content; }
+.ac-quiet[open] summary { margin-bottom: .75rem; }
+.ac-inline { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
+.ac-inline > :first-child { flex: 1 1 12rem; }
+.ac-room { flex: 1 1 14rem; min-width: 0; }
+.ac-short { max-width: 24rem; }
+
+/* The code people compare between two screens */
+.ac-code { text-align: center; padding: 1rem .5rem; border-radius: var(--radius); background: var(--brand-soft); color: var(--ink); font: 600 clamp(1.9rem, 9vw, 2.5rem)/1.1 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; letter-spacing: .06em; white-space: nowrap; user-select: all; }
+.panel .ac-code { max-width: 24rem; }
+.ac-code-input { text-transform: uppercase; letter-spacing: .1em; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+.ac-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.ac-url { overflow-wrap: anywhere; user-select: all; }
+
+/* Start page */
+.ac-chip { margin-left: auto; align-self: flex-start; flex: none; max-width: 50%; display: inline-flex; align-items: center; gap: .4rem; min-height: var(--control); padding: .2rem .75rem; border: 1px solid rgb(255 255 255 / .35); border-radius: var(--radius); color: #fff; font-size: .9rem; font-weight: 600; text-decoration: none; }
+.ac-chip:hover { background: rgb(255 255 255 / .12); }
+.ac-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-chip i { font-style: normal; font-weight: 400; opacity: .85; white-space: nowrap; }
+
+/* Administration */
+.ac-admin h2 { display: flex; align-items: center; gap: .5rem; }
+.ac-count { display: inline-block; min-width: 1.4rem; padding: 0 .35rem; border-radius: 1rem; background: var(--raised); border: 1px solid var(--line); font-size: .8125rem; line-height: 1.4rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ac-count-due { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.ac-due { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.ac-due > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1.25rem; align-items: start; padding: .8rem .9rem; }
+.ac-due > li + li { border-top: 1px solid var(--line); }
+.ac-due .ac-quote { margin-top: .45rem; }
+.ac-tags { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.ac-tools { display: grid; grid-template-columns: minmax(0, 20rem) auto; gap: .5rem; justify-content: start; }
+.ac-table td { font-size: .9375rem; }
+.ac-table td .ac-main > span { font-size: .8125rem; }
+.ac-table td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+.ac-table tbody tr:hover td { background: var(--raised); }
+.ac-facts { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; margin: 0; font-size: .9375rem; }
+.ac-facts dt { color: var(--soft); }
+.ac-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ac-log { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-size: .9375rem; }
+.ac-log > li { display: grid; grid-template-columns: 7.5rem 11rem 1fr; gap: 0 1rem; padding: .45rem .9rem; }
+.ac-log > li + li { border-top: 1px solid var(--line); }
+.ac-log time { color: var(--soft); }
+.ac-log span { overflow-wrap: anywhere; }
+
+@media (pointer: coarse) {
+  .ac-link, .ac-quiet summary { min-height: 44px; display: inline-flex; align-items: center; }
+}
+@media (max-width: 620px) {
+  .ac-card { padding: 1.1rem; }
+  .ac-step { flex-wrap: wrap; }
+  .ac-step > .ac-main { flex-basis: 100%; }
+  .ac-due > li { grid-template-columns: minmax(0, 1fr); }
+  .ac-due .row > .btn { flex: 1; }
+  .ac-tools { grid-template-columns: minmax(0, 1fr) auto; }
+  /* A row of the table becomes a small card. */
+  .ac-table thead { display: none; }
+  .ac-table table, .ac-table tbody { display: block; }
+  .ac-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .75rem; align-items: center; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
+  .ac-table tr:last-child { border-bottom: 0; }
+  .ac-table td { display: block; height: auto; border: 0; padding: 0; grid-column: 1; }
+  .ac-table td:last-child { grid-column: 2; grid-row: 1 / span 6; width: auto; }
+  .ac-table td.num { text-align: left; }
+  .ac-table td[data-label] { font-size: .8125rem; color: var(--soft); }
+  .ac-table td[data-label]::before { content: attr(data-label) " "; }
+  .ac-table tbody tr:hover td { background: none; }
+  .ac-log > li { grid-template-columns: 1fr auto; }
+  .ac-log time { grid-column: 2; grid-row: 1; }
+  .ac-log span:last-child { grid-column: 1 / -1; }
+}

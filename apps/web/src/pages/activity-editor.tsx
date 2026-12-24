@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { num } from "../lib/format.ts";
 import { useClient, useComp, useTask } from "../lib/hooks.ts";
-import { Button, Check, Confirm, Empty, Field, Input, Notice, NumberInput, Problem, Select, Textarea } from "../ui.tsx";
+import { Button, Check, Confirm, Empty, Field, IconButton, Input, Notice, NumberInput, PageHead, Problem, Section, Select, Textarea } from "../ui.tsx";
 
 const KINDS: Record<CriterionKind, string> = {
   points: "Marks out of a maximum",
@@ -58,150 +58,160 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
 
   return (
     <>
-      <div className="row between">
-        <div className="stack-s">
-          <Link href="/setup/activities">← All activities</Link>
-          <h1>
-            {form.number}. {form.name || "Unnamed"}
-          </h1>
-        </div>
-        <div className="row">
-          <Button kind="danger" onClick={() => setRemoving(true)}>
-            Remove
-          </Button>
-          <Button kind="main" disabled={!changed || task.busy || !form.name.trim()} onClick={() => void save()}>
-            {changed ? "Save" : "Saved"}
-          </Button>
-        </div>
-      </div>
+      <PageHead
+        sticky
+        back={
+          <Link className="crumb" href="/setup/activities">
+            ← All activities
+          </Link>
+        }
+        title={`${form.number}. ${form.name || "Unnamed"}`}
+        actions={
+          <>
+            <Button kind="danger" onClick={() => setRemoving(true)}>
+              Remove
+            </Button>
+            <Button kind="main" disabled={!changed || task.busy || !form.name.trim()} onClick={() => void save()}>
+              {changed ? "Save" : "Saved"}
+            </Button>
+          </>
+        }
+      />
       <Problem>{task.error}</Problem>
       {overtaken ? (
         <Notice kind="warn" action={<Button className="btn-small" onClick={() => (setBase(stored), setForm(stored))}>Show theirs</Button>}>
           Somebody else changed this activity while you were editing. Saving replaces their version.
         </Notice>
       ) : null}
-      <section className="panel stack">
-        <div className="cols">
-          <Field label="Number">
-            <Input value={form.number} onChange={(e) => set({ number: e.target.value })} />
-          </Field>
-          <Field label="Name">
-            <Input value={form.name} onChange={(e) => set({ name: e.target.value })} />
-          </Field>
-          <Field label="Section">
-            <Select value={form.sectionId ?? ""} onChange={(e) => set({ sectionId: e.target.value || null })}>
-              <option value="">None</option>
-              {state.sections.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Status">
-            <Select value={form.status} onChange={(e) => set({ status: e.target.value as Activity["status"] })}>
-              <option value="draft">Hidden, does not count yet</option>
-              <option value="open">Open for marking</option>
-              <option value="locked">Locked, only admins can change marks</option>
-            </Select>
-          </Field>
-          <Field label="Opens">
-            <Input type="time" value={form.opens ?? ""} onChange={(e) => set({ opens: e.target.value || undefined })} />
-          </Field>
-          <Field label="Closes">
-            <Input type="time" value={form.closes ?? ""} onChange={(e) => set({ closes: e.target.value || undefined })} />
-          </Field>
-          <Field label="Place">
-            <Input value={form.location ?? ""} onChange={(e) => set({ location: e.target.value || undefined })} />
-          </Field>
-        </div>
-        <Field label="Instructions for judges">
-          <Textarea value={form.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value || undefined })} />
-        </Field>
-        {state.divisions.length ? (
-          <div className="stack-s">
-            <strong>Who takes part</strong>
-            <div className="row" style={{ gap: "1.25rem" }}>
-              {state.divisions.map((d) => {
-                const ids = form.divisionIds?.length ? form.divisionIds : state.divisions.map((x) => x.id);
-                return (
-                  <Check
-                    key={d.id}
-                    label={d.name}
-                    checked={ids.includes(d.id)}
-                    onChange={(on) => {
-                      const next = on ? [...ids, d.id] : ids.filter((x) => x !== d.id);
-                      if (next.length) set({ divisionIds: next.length === state.divisions.length ? [] : next });
-                    }}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="panel stack">
-        <div className="row between">
-          <h2>How it is marked</h2>
-          <span className="total">
-            {num(max)} <small>marks</small>
-          </span>
-        </div>
-        {marked ? <Notice>This activity already has marks. They are kept, and standings follow your changes.</Notice> : null}
-        <Field label="Type">
-          <Select value={s.kind} onChange={(e) => set({ scoring: e.target.value === stored.scoring.kind ? stored.scoring : START[e.target.value as Scoring["kind"]] })}>
-            <option value="criteria">Mark sheet with criteria</option>
-            <option value="measure">Time, distance or count, turned into points</option>
-            <option value="placing">Finishing places</option>
-            <option value="tournament">Tournament with matches</option>
-          </Select>
-        </Field>
-        {s.kind === "criteria" ? <CriteriaEditor criteria={s.criteria} onChange={(criteria) => set({ scoring: { ...s, criteria } })} /> : null}
-        {s.kind === "measure" ? <MeasureEditor s={s} onChange={(scoring) => set({ scoring })} /> : null}
-        {s.kind === "placing" ? <PlacesEditor award={s.award} onChange={(award) => set({ scoring: { ...s, award } })} /> : null}
-        {s.kind === "tournament" ? (
-          <>
-            <div className="cols">
-              {(["win", "draw", "loss"] as const).map((k) => (
-                <Field key={k} label={`Points for a ${k}`}>
-                  <NumberInput value={s[k]} empty={0} onChange={(v) => set({ scoring: { ...s, [k]: v ?? 0 } })} />
-                </Field>
-              ))}
-              <Field label="Out of" hint="Leave empty to work it out from the matches.">
-                <NumberInput value={s.max ?? null} onChange={(v) => set({ scoring: { ...s, max: v ?? undefined } })} />
-              </Field>
-            </div>
-            <NumberList label="Bonus for finishing 1st, 2nd, 3rd…" hint="Added once every match has a result." value={s.table} onChange={(table) => set({ scoring: { ...s, table } })} />
-          </>
-        ) : null}
-      </section>
-
-      <section className="panel stack">
-        <h2>How it counts</h2>
-        <div className="cols">
-          <Field label="Worth" hint={`Points at full marks. Empty means ${num(max)}, the same as the sheet.`}>
-            <NumberInput value={form.worth ?? null} onChange={(worth) => set({ worth })} />
-          </Field>
-          <Field label="Round the points">
-            <Select value={form.round ?? "none"} onChange={(e) => set({ round: e.target.value as Activity["round"] })}>
-              <option value="none">Not at all</option>
-              <option value="nearest">To the nearest whole</option>
-              <option value="up">Up</option>
-              <option value="down">Down</option>
-            </Select>
-          </Field>
-          {s.kind !== "criteria" && state.divisions.length ? (
-            <Field label="Places are worked out">
-              <Select value={form.rankWithin ?? "all"} onChange={(e) => set({ rankWithin: e.target.value as Activity["rankWithin"] })}>
-                <option value="all">Among all teams</option>
-                <option value="division">Separately in each division</option>
+      <div className="sections">
+        <Section title="Activity">
+          <div className="cols-id">
+            <Field label="Number">
+              <Input value={form.number} onChange={(e) => set({ number: e.target.value })} />
+            </Field>
+            <Field label="Name">
+              <Input value={form.name} onChange={(e) => set({ name: e.target.value })} />
+            </Field>
+            <Field label="Section">
+              <Select value={form.sectionId ?? ""} onChange={(e) => set({ sectionId: e.target.value || null })}>
+                <option value="">None</option>
+                {state.sections.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
               </Select>
             </Field>
+            <Field label="Status">
+              <Select value={form.status} onChange={(e) => set({ status: e.target.value as Activity["status"] })}>
+                <option value="draft">Hidden, does not count yet</option>
+                <option value="open">Open for marking</option>
+                <option value="locked">Locked, only admins can change marks</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="cols">
+            <Field label="Opens">
+              <Input type="time" value={form.opens ?? ""} onChange={(e) => set({ opens: e.target.value || undefined })} />
+            </Field>
+            <Field label="Closes">
+              <Input type="time" value={form.closes ?? ""} onChange={(e) => set({ closes: e.target.value || undefined })} />
+            </Field>
+            <Field label="Place">
+              <Input value={form.location ?? ""} onChange={(e) => set({ location: e.target.value || undefined })} />
+            </Field>
+          </div>
+          <Field label="Instructions for judges">
+            <Textarea value={form.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value || undefined })} />
+          </Field>
+          {state.divisions.length ? (
+            <div className="field">
+              <span className="field-label">Who takes part</span>
+              <div className="row" style={{ gap: "0 var(--s5)" }}>
+                {state.divisions.map((d) => {
+                  const ids = form.divisionIds?.length ? form.divisionIds : state.divisions.map((x) => x.id);
+                  return (
+                    <Check
+                      key={d.id}
+                      label={d.name}
+                      checked={ids.includes(d.id)}
+                      onChange={(on) => {
+                        const next = on ? [...ids, d.id] : ids.filter((x) => x !== d.id);
+                        if (next.length) set({ divisionIds: next.length === state.divisions.length ? [] : next });
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           ) : null}
-        </div>
-        {s.kind !== "tournament" ? <Check label="Several judges mark the same team and the average counts" checked={!!form.panel} onChange={(panel) => set({ panel })} /> : null}
-      </section>
+        </Section>
+
+        <Section
+          title="How it is marked"
+          wide
+          actions={
+            <span className="total">
+              {num(max)} <small>marks</small>
+            </span>
+          }
+        >
+          {marked ? <Notice>This activity already has marks. They are kept, and standings follow your changes.</Notice> : null}
+          <div style={{ maxWidth: "26rem" }}>
+            <Field label="Type">
+              <Select value={s.kind} onChange={(e) => set({ scoring: e.target.value === stored.scoring.kind ? stored.scoring : START[e.target.value as Scoring["kind"]] })}>
+                <option value="criteria">Mark sheet with criteria</option>
+                <option value="measure">Time, distance or count, turned into points</option>
+                <option value="placing">Finishing places</option>
+                <option value="tournament">Tournament with matches</option>
+              </Select>
+            </Field>
+          </div>
+          {s.kind === "criteria" ? <CriteriaEditor criteria={s.criteria} onChange={(criteria) => set({ scoring: { ...s, criteria } })} /> : null}
+          {s.kind === "measure" ? <MeasureEditor s={s} onChange={(scoring) => set({ scoring })} /> : null}
+          {s.kind === "placing" ? <PlacesEditor award={s.award} onChange={(award) => set({ scoring: { ...s, award } })} /> : null}
+          {s.kind === "tournament" ? (
+            <>
+              <div className="cols">
+                {(["win", "draw", "loss"] as const).map((k) => (
+                  <Field key={k} label={`Points for a ${k}`}>
+                    <NumberInput value={s[k]} empty={0} onChange={(v) => set({ scoring: { ...s, [k]: v ?? 0 } })} />
+                  </Field>
+                ))}
+                <Field label="Out of" hint="Leave empty to work it out from the matches.">
+                  <NumberInput value={s.max ?? null} onChange={(v) => set({ scoring: { ...s, max: v ?? undefined } })} />
+                </Field>
+              </div>
+              <NumberList label="Bonus for finishing 1st, 2nd, 3rd…" hint="Added once every match has a result." value={s.table} onChange={(table) => set({ scoring: { ...s, table } })} />
+            </>
+          ) : null}
+        </Section>
+
+        <Section title="How it counts">
+          <div className="cols">
+            <Field label="Worth" hint={`Points at full marks. Empty means ${num(max)}, the same as the sheet.`}>
+              <NumberInput value={form.worth ?? null} onChange={(worth) => set({ worth })} />
+            </Field>
+            <Field label="Round the points">
+              <Select value={form.round ?? "none"} onChange={(e) => set({ round: e.target.value as Activity["round"] })}>
+                <option value="none">Not at all</option>
+                <option value="nearest">To the nearest whole</option>
+                <option value="up">Up</option>
+                <option value="down">Down</option>
+              </Select>
+            </Field>
+            {s.kind !== "criteria" && state.divisions.length ? (
+              <Field label="Places are worked out">
+                <Select value={form.rankWithin ?? "all"} onChange={(e) => set({ rankWithin: e.target.value as Activity["rankWithin"] })}>
+                  <option value="all">Among all teams</option>
+                  <option value="division">Separately in each division</option>
+                </Select>
+              </Field>
+            ) : null}
+          </div>
+          {s.kind !== "tournament" ? <Check label="Several judges mark the same team and the average counts" checked={!!form.panel} onChange={(panel) => set({ panel })} /> : null}
+        </Section>
+      </div>
       {removing ? (
         <Confirm title={`Remove ${stored.name}?`} action="Remove activity" danger onClose={() => setRemoving(false)} onConfirm={() => void task.run(() => client.put("activity", id, null)).then((ok) => ok && go("/setup/activities"))}>
           {marked ? <Notice kind="warn">This activity has marks. They will no longer count. Setting its status to hidden does the same and is easier to undo.</Notice> : <p>Nothing has been marked here yet.</p>}
@@ -225,64 +235,63 @@ function CriteriaEditor({ criteria, onChange }: { criteria: Criterion[]; onChang
     update(i, { kind: k, each: k === "count" || k === "deduct" ? (c.each ?? 1) : undefined, options: k === "choice" ? (c.options ?? [{ label: "Good", points: c.max }, { label: "Poor", points: 0 }]) : undefined });
   };
   return (
-    <div className="stack">
+    <div className="crits">
+      {criteria.length ? (
+        <div className="crits-head" aria-hidden>
+          <span />
+          <span>What is judged</span>
+          <span>Type</span>
+          <span>Marks</span>
+        </div>
+      ) : null}
       {criteria.map((c, i) => (
-        <div key={c.id} className="stack-s" style={{ borderBottom: "1px solid var(--line)", paddingBottom: ".9rem" }}>
-          <div className="row">
-            <div style={{ flex: "3 1 14rem" }}>
-              <Input aria-label="Criterion" placeholder="What is judged" value={c.name} onChange={(e) => update(i, { name: e.target.value })} />
-            </div>
-            <div style={{ flex: "2 1 11rem" }}>
-              <Select aria-label={`Type of ${c.name}`} value={c.kind} onChange={(e) => kind(i, e.target.value as CriterionKind)}>
-                {Object.entries(KINDS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div style={{ width: "5rem" }}>
-              <NumberInput aria-label={`Marks for ${c.name}`} value={c.max} empty={0} disabled={c.kind === "choice"} onChange={(v) => update(i, { max: Math.max(0, v ?? 0) })} />
-            </div>
-            <span className="row nowrap" style={{ gap: 0 }}>
-              <Button kind="quiet" aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
-                ↑
-              </Button>
-              <Button kind="quiet" aria-label={`Move ${c.name} down`} disabled={i === criteria.length - 1} onClick={() => move(i, 1)}>
-                ↓
-              </Button>
-              <Button kind="quiet" aria-label={`Remove ${c.name}`} onClick={() => onChange(criteria.filter((_, j) => j !== i))}>
-                ✕
-              </Button>
-            </span>
+        <div key={c.id} className="crit">
+          <span className="ref" aria-hidden>
+            {i + 1}
+          </span>
+          <div className="crit-name">
+            <Input aria-label="Criterion" placeholder="What is judged" value={c.name} onChange={(e) => update(i, { name: e.target.value })} />
           </div>
-          <div className="row">
-            {c.kind === "count" || c.kind === "deduct" ? (
-              <label className="row small">
-                {c.kind === "count" ? "Points for each" : "Lost for each fault"}
-                <span style={{ width: "5rem" }}>
-                  <NumberInput value={c.each ?? 1} onChange={(v) => v && v > 0 && update(i, { each: v })} />
-                </span>
-              </label>
-            ) : null}
-            {c.kind === "points" ? (
-              <label className="row small">
-                In steps of
-                <Select style={{ width: "auto" }} value={c.step ?? 1} onChange={(e) => update(i, { step: Number(e.target.value) === 1 ? undefined : Number(e.target.value) })}>
-                  <option value={1}>1</option>
-                  <option value={0.5}>½</option>
-                  <option value={0.25}>¼</option>
-                </Select>
-              </label>
-            ) : null}
-            <div className="grow">
-              <Input aria-label={`Hint for ${c.name}`} placeholder="Hint for the judge (optional)" value={c.hint ?? ""} onChange={(e) => update(i, { hint: e.target.value || undefined })} />
-            </div>
+          <div className="crit-kind">
+            <Select aria-label={`Type of ${c.name}`} value={c.kind} onChange={(e) => kind(i, e.target.value as CriterionKind)}>
+              {Object.entries(KINDS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="crit-max">
+            <NumberInput aria-label={`Marks for ${c.name}`} value={c.max} empty={0} disabled={c.kind === "choice"} onChange={(v) => update(i, { max: Math.max(0, v ?? 0) })} />
+          </div>
+          <span className="crit-act btn-group">
+            <IconButton icon="up" label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)} />
+            <IconButton icon="down" label={`Move ${c.name} down`} disabled={i === criteria.length - 1} onClick={() => move(i, 1)} />
+            <IconButton icon="close" label={`Remove ${c.name}`} onClick={() => onChange(criteria.filter((_, j) => j !== i))} />
+          </span>
+          {c.kind === "count" || c.kind === "deduct" ? (
+            <label className="crit-more">
+              {c.kind === "count" ? "Points for each" : "Lost for each fault"}
+              <NumberInput value={c.each ?? 1} onChange={(v) => v && v > 0 && update(i, { each: v })} />
+            </label>
+          ) : null}
+          {c.kind === "points" ? (
+            <label className="crit-more">
+              In steps of
+              <Select value={c.step ?? 1} onChange={(e) => update(i, { step: Number(e.target.value) === 1 ? undefined : Number(e.target.value) })}>
+                <option value={1}>1</option>
+                <option value={0.5}>½</option>
+                <option value={0.25}>¼</option>
+              </Select>
+            </label>
+          ) : null}
+          <div className="crit-hint">
+            <Input className="input input-quiet" aria-label={`Hint for ${c.name}`} placeholder="Hint for the judge (optional)" value={c.hint ?? ""} onChange={(e) => update(i, { hint: e.target.value || undefined })} />
           </div>
           {c.kind === "choice" ? <OptionsEditor options={c.options ?? []} onChange={(options) => update(i, { options, max: Math.max(0, ...options.map((o) => o.points)) })} /> : null}
         </div>
       ))}
-      <div>
+      <div className="crits-foot">
         <Button onClick={() => onChange([...criteria, { id: freshId(), name: "", kind: "points", max: 5 }])}>Add a criterion</Button>
       </div>
     </div>
@@ -291,18 +300,12 @@ function CriteriaEditor({ criteria, onChange }: { criteria: Criterion[]; onChang
 
 function OptionsEditor({ options, onChange }: { options: { label: string; points: number }[]; onChange: (o: { label: string; points: number }[]) => void }) {
   return (
-    <div className="stack-s" style={{ paddingLeft: "1rem" }}>
+    <div className="crit-opts levels">
       {options.map((o, i) => (
-        <div key={i} className="row">
-          <div className="grow">
-            <Input aria-label="Level" value={o.label} onChange={(e) => onChange(options.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-          </div>
-          <div style={{ width: "5rem" }}>
-            <NumberInput aria-label={`Points for ${o.label}`} value={o.points} empty={0} onChange={(v) => onChange(options.map((x, j) => (j === i ? { ...x, points: v ?? 0 } : x)))} />
-          </div>
-          <Button kind="quiet" aria-label={`Remove ${o.label}`} onClick={() => onChange(options.filter((_, j) => j !== i))}>
-            ✕
-          </Button>
+        <div key={i} className="level">
+          <Input aria-label="Level" value={o.label} onChange={(e) => onChange(options.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+          <NumberInput aria-label={`Points for ${o.label}`} value={o.points} empty={0} onChange={(v) => onChange(options.map((x, j) => (j === i ? { ...x, points: v ?? 0 } : x)))} />
+          <IconButton icon="close" label={`Remove ${o.label}`} onClick={() => onChange(options.filter((_, j) => j !== i))} />
         </div>
       ))}
       <div>
@@ -355,6 +358,8 @@ function MeasureEditor({ s, onChange }: { s: Extract<Scoring, { kind: "measure" 
             </Select>
           </Field>
         ) : null}
+      </div>
+      <div style={{ maxWidth: "26rem" }}>
         <Field label="Turned into points">
           <Select value={a.kind} onChange={(e) => set({ award: awards[e.target.value as Award["kind"]] })}>
             <option value="places">By place: 1st, 2nd, 3rd…</option>
@@ -393,9 +398,7 @@ function MeasureEditor({ s, onChange }: { s: Extract<Scoring, { kind: "measure" 
               <span style={{ width: "5rem" }}>
                 <NumberInput aria-label="Points" value={b.points} empty={0} onChange={(v) => set({ award: { ...a, bands: a.bands.map((x, j) => (j === i ? { ...x, points: v ?? 0 } : x)) } })} />
               </span>
-              <Button kind="quiet" aria-label="Remove band" onClick={() => set({ award: { ...a, bands: a.bands.filter((_, j) => j !== i) } })}>
-                ✕
-              </Button>
+              <IconButton icon="close" label="Remove band" onClick={() => set({ award: { ...a, bands: a.bands.filter((_, j) => j !== i) } })} />
             </div>
           ))}
           <div className="row">

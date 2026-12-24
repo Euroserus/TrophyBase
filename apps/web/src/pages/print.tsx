@@ -3,7 +3,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Link, Route, Switch } from "wouter";
 import { dateRange, num, ordinal, plural } from "../lib/format.ts";
 import { useAccess, useComp, useResults } from "../lib/hooks.ts";
-import { Button, Check, Empty, Select } from "../ui.tsx";
+import { Button, Check, Empty, PageHead, Select } from "../ui.tsx";
 import { sourceName } from "./results.tsx";
 
 const DOCUMENTS = [
@@ -21,7 +21,7 @@ export function PrintPage() {
       <Route path="/print/:what">{(p) => <Preview what={p.what} />}</Route>
       <Route>
         <main className="page">
-          <h1>Print or save as PDF</h1>
+          <PageHead title="Print or save as PDF" />
           <ul className="list">
             {DOCUMENTS.map(([id, name, what]) => (
               <li key={id}>
@@ -70,28 +70,32 @@ function Preview({ what }: { what: string }) {
   }
   return (
     <>
-      <div className="page no-print" style={{ paddingBottom: ".5rem" }}>
-        <div className="row between">
-          <div className="stack-s">
-            <Link href="/print">← Everything you can print</Link>
-            <h1>{doc[1]}</h1>
-          </div>
-          <div className="row">
-            {options.length ? (
-              <Select aria-label="Which pages" style={{ width: "auto" }} value={filter} onChange={(e) => setFilter(e.target.value)}>
-                <option value="">All</option>
-                {options.map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            ) : null}
-            <Button kind="main" disabled={!pages.length} onClick={() => window.print()}>
-              Print {plural(pages.length, "page")}
-            </Button>
-          </div>
-        </div>
+      <div className="page no-print" style={{ paddingBottom: "var(--s4)" }}>
+        <PageHead
+          back={
+            <Link className="crumb" href="/print">
+              ← Everything you can print
+            </Link>
+          }
+          title={doc[1]}
+          actions={
+            <>
+              {options.length ? (
+                <Select aria-label="Which pages" className="input fit" value={filter} onChange={(e) => setFilter(e.target.value)}>
+                  <option value="">All</option>
+                  {options.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              ) : null}
+              <Button kind="main" disabled={!pages.length} onClick={() => window.print()}>
+                Print {plural(pages.length, "page")}
+              </Button>
+            </>
+          }
+        />
         {what === "team-sheets" && access.at("scorer") ? (
           <div className="row" style={{ gap: "1.25rem" }}>
             <Check label="Show places" checked={places} onChange={setPlaces} />

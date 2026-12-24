@@ -1,14 +1,17 @@
-import { CODE_PATTERN, MIN_PASSWORD, randomId, USERNAME_PATTERN, type Session, type Template, type TemplateCard } from "@trophybase/core";
+import { CODE_PATTERN, MIN_PASSWORD, randomId, USERNAME_PATTERN, type AccountStatus, type Session, type Template, type TemplateCard } from "@trophybase/core";
 import { TEMPLATES } from "@trophybase/templates";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
+import { accountCall, appDownload, suggestUsername, useAccount } from "../lib/account.ts";
 import { api, hub, serverInfo, type HubHealth } from "../lib/api.ts";
 import { CompClient } from "../lib/client.ts";
 import { saveSession } from "../lib/db.ts";
 import { plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { fromAccess, type AccessExport } from "../lib/import-access.ts";
-import { Button, Check, Field, Input, PickFile, Problem } from "../ui.tsx";
+import { onScoringPc } from "../lib/place.ts";
+import { Button, Check, Field, Input, Notice, PickFile, Problem } from "../ui.tsx";
+import "./account.css";
 
 interface Choice {
   name: string;
@@ -17,18 +20,59 @@ interface Choice {
   marks?: Template["docs"];
 }
 
+/** What was chosen, kept in this tab while somebody signs in or waits for approval. Never the password. */
+interface Draft {
+  picked: string;
+  choice: Choice;
+  name: string;
+  code: string;
+  marks: boolean;
+}
+const DRAFT = "tb:new";
+const readDraft = (): Draft | null => {
+  try {
+    return onScoringPc ? null : (JSON.parse(sessionStorage.getItem(DRAFT) ?? "null") as Draft | null);
+  } catch {
+    return null;
+  }
+};
+const keepDraft = (draft: Draft | null) => {
+  try {
+    if (draft) sessionStorage.setItem(DRAFT, JSON.stringify(draft));
+    else sessionStorage.removeItem(DRAFT);
+  } catch {} // too big, or no storage: they choose again
+};
+
 const count = (docs: Template["docs"], entity: string) => docs.filter((d) => d.entity === entity).length;
 
 export function NewPage() {
   const [, go] = useLocation();
   const [server, setServer] = useState<HubHealth | null>(null);
   const [gallery, setGallery] = useState<TemplateCard[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [choice, setChoice] = useState<Choice | null>(null);
+  const [draft] = useState(readDraft);
+  const [picked, setPicked] = useState<string | null>(draft?.picked ?? null);
+  const [choice, setChoice] = useState<Choice | null>(draft?.choice ?? null);
   const loading = useTask();
   const task = useTask();
-  const [form, setForm] = useState({ name: "", code: randomId(5).toUpperCase(), owner: "", username: "", password: "", createKey: "", marks: false });
-  const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
+  const [form, setForm] = useState({ name: draft?.name ?? "", code: draft?.code ?? randomId(5).toUpperCase(), owner: "", username: "", password: "", marks: draft?.marks ?? false });
+  const set = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }));
+
+  const { account, phase } = useAccount();
+  const website = !onScoringPc && server?.kind !== "hub";
+  // When the account cannot be asked for, the server decides once they press the button.
+  const mayCreate = !website || phase === "failed" || server?.accountNeeded === false || account?.status === "approved";
+  const filled = useRef(false);
+  useEffect(() => {
+    if (!website || !account || filled.current) return;
+    filled.current = true;
+    setForm((f) => ({ ...f, owner: f.owner || account.name, username: f.username || suggestUsername(account.name) }));
+  }, [website, account]);
+  useEffect(() => {
+    if (website && picked && choice) keepDraft({ picked, choice, name: form.name, code: form.code, marks: form.marks });
+  }, [website, picked, choice, form.name, form.code, form.marks]);
+  useEffect(() => {
+    if (draft) document.getElementById("details")?.scrollIntoView();
+  }, []);
 
   useEffect(() => {
     serverInfo().then(setServer, () => {});
@@ -55,16 +99,15 @@ export function NewPage() {
     task.run(async () => {
       // Teams from an old file only make sense together with its marks.
       const docs = form.marks ? choice!.docs : choice!.docs.filter((d) => d.entity !== "team");
-      const session = await api<Session>("/api/comps", {
-        body: { name: form.name, code: form.code, createKey: form.createKey, owner: { name: form.owner, username: form.username, password: form.password }, docs },
-        timeout: 60_000,
-      });
+      const body = { name: form.name, code: form.code, owner: { name: form.owner, username: form.username, password: form.password }, docs };
+      const session = website ? await accountCall<Session>("comps", body) : await api<Session>("/api/comps", { body, timeout: 60_000 });
       const saved = await saveSession(session);
       if (form.marks && choice!.marks?.length) {
         const client = new CompClient(saved);
         await client.putAll(choice!.marks.map((m) => ({ entity: m.entity, key: m.key, data: m.data })));
         client.close();
       }
+      keepDraft(null);
       go(`/c/${encodeURIComponent(saved.sid)}/setup`, { replace: true });
     });
 
@@ -80,6 +123,21 @@ export function NewPage() {
     <main className="page">
       <Link href="/app">← Start</Link>
       <h1>New competition</h1>
+      {mayCreate || phase !== "ready" ? null : account?.status === "pending" ? (
+        <Notice kind="warn">Your account waits for approval. You can choose and prepare here, and put the competition online after that.</Notice>
+      ) : account ? (
+        <Notice kind="bad">Your account is blocked, so you cannot put new competitions online.</Notice>
+      ) : (
+        <Notice
+          action={
+            <Link href="/account?next=/new" className="btn">
+              Sign in
+            </Link>
+          }
+        >
+          Look around freely. To put a competition online you need an approved account.
+        </Notice>
+      )}
       <section className="stack">
         <h2>Choose what to start from</h2>
         <div className="cards">
@@ -128,7 +186,7 @@ export function NewPage() {
           className="panel stack"
           onSubmit={(e) => {
             e.preventDefault();
-            void create();
+            if (mayCreate) void create();
           }}
         >
           <h2>Details</h2>
@@ -148,31 +206,81 @@ export function NewPage() {
               onChange={(marks) => set({ marks })}
             />
           ) : null}
-          <h3>Your account</h3>
-          <div className="cols">
-            <Field label="Your name">
-              <Input required autoComplete="name" value={form.owner} onChange={(e) => set({ owner: e.target.value })} />
-            </Field>
-            <Field label="Username">
-              <Input required autoComplete="username" autoCapitalize="none" value={form.username} onChange={(e) => set({ username: e.target.value.toLowerCase().trim() })} />
-            </Field>
-            <Field label="Password" hint="Keep it safe: nobody else can reset the first owner.">
-              <Input required type="password" autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
-            </Field>
-            {server?.createKeyNeeded ? (
-              <Field label="Organiser key" hint="From whoever runs this server.">
-                <Input required type="password" autoComplete="off" value={form.createKey} onChange={(e) => set({ createKey: e.target.value })} />
-              </Field>
-            ) : null}
-          </div>
-          <Problem>{problem ?? task.error}</Problem>
-          <div>
-            <Button kind="main" big type="submit" disabled={task.busy || !!problem}>
-              {task.busy ? "Creating…" : "Create competition"}
-            </Button>
-          </div>
+          {mayCreate ? (
+            <>
+              <div>
+                <h3>Your sign-in for this competition</h3>
+                {website ? <p className="soft">You use it on phones and scoring PCs, also without internet. It is separate from your TrophyBase account.</p> : null}
+              </div>
+              <div className="cols">
+                <Field label="Your name">
+                  <Input required autoComplete="name" value={form.owner} onChange={(e) => set({ owner: e.target.value })} />
+                </Field>
+                <Field label="Username">
+                  <Input required autoComplete="username" autoCapitalize="none" value={form.username} onChange={(e) => set({ username: e.target.value.toLowerCase().trim() })} />
+                </Field>
+                <Field label="Password" hint="Keep it safe: nobody else can reset the first owner.">
+                  <Input required type="password" autoComplete="new-password" value={form.password} onChange={(e) => set({ password: e.target.value })} />
+                </Field>
+              </div>
+              <Problem>{problem ?? task.error}</Problem>
+              <div>
+                <Button kind="main" big type="submit" disabled={task.busy || !!problem}>
+                  {task.busy ? "Creating…" : "Create competition"}
+                </Button>
+              </div>
+            </>
+          ) : phase === "loading" ? null : (
+            <NextStep status={account?.status} />
+          )}
         </form>
       ) : null}
     </main>
+  );
+}
+
+/** In place of the last part of the form, for people who may not put competitions online yet. */
+function NextStep({ status }: { status: AccountStatus | undefined }) {
+  const step = (title: string, text: string, action: ReactNode) => (
+    <li className="ac-step">
+      <p className="ac-main">
+        <strong>{title}</strong>
+        <span>{text}</span>
+      </p>
+      {action}
+    </li>
+  );
+  return (
+    <ul className="ac-rows">
+      {status === "blocked"
+        ? null
+        : status === "pending"
+          ? step(
+              "Put it online",
+              "An administrator still has to approve your account. This tab keeps what you chose.",
+              <Link className="btn" href="/account">
+                See your account
+              </Link>,
+            )
+          : step(
+              "Put it online",
+              "Judges can then score from anywhere with a signal. What you chose here is kept while you sign in.",
+              <span className="row">
+                <Link className="btn" href="/account?create&next=/new">
+                  Create an account
+                </Link>
+                <Link className="btn btn-main" href="/account?next=/new">
+                  Sign in
+                </Link>
+              </span>,
+            )}
+      {step(
+        "Run it on your own PC",
+        "The desktop app needs no account and no internet.",
+        <a className="btn" href={appDownload}>
+          Get the app
+        </a>,
+      )}
+    </ul>
   );
 }

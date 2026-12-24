@@ -4,7 +4,7 @@
 use std::sync::Weak;
 use std::time::Duration;
 
-use reqwest::Client;
+use reqwest::{Client, RequestBuilder};
 use serde_json::{json, Value};
 
 use crate::store::{now, Result, Store};
@@ -162,18 +162,39 @@ async fn exchange(comp: &Comp, mut link: Link, http: &Client) -> std::result::Re
     }
 }
 
+/// Why a server said no. `status` is 0 when there was no proper answer at all.
+pub struct Refusal {
+    pub status: u16,
+    pub code: String,
+    pub message: String,
+}
+
+async fn ask(request: RequestBuilder, token: Option<&str>) -> std::result::Result<Value, Refusal> {
+    let request = match token {
+        Some(token) => request.bearer_auth(token),
+        None => request,
+    };
+    let nothing = |message: &str| Refusal { status: 0, code: String::new(), message: message.to_owned() };
+    let answer = request.send().await.map_err(|_| nothing("Cannot reach that address. Check it and the internet connection."))?;
+    let status = answer.status();
+    let body: Value = answer.json().await.map_err(|_| nothing("That address is not a TrophyBase server."))?;
+    if status.is_success() {
+        return Ok(body);
+    }
+    let text = |key: &str| body[key].as_str().unwrap_or("").to_owned();
+    let message = body["message"].as_str().unwrap_or("The server refused.").to_owned();
+    Err(Refusal { status: status.as_u16(), code: text("error"), message })
+}
+
+pub async fn get(http: &Client, url: &str, token: &str) -> std::result::Result<Value, Refusal> {
+    ask(http.get(url).timeout(Duration::from_secs(8)), Some(token)).await
+}
+
+pub async fn send(http: &Client, url: &str, token: Option<&str>, body: &Value) -> std::result::Result<Value, Refusal> {
+    ask(http.post(url).json(body), token).await
+}
+
 /// Post JSON to a cloud server and explain failures in words.
 pub async fn post(http: &Client, url: &str, token: Option<&str>, body: &Value) -> std::result::Result<Value, String> {
-    let mut request = http.post(url).json(body);
-    if let Some(token) = token {
-        request = request.bearer_auth(token);
-    }
-    let answer = request.send().await.map_err(|_| "Cannot reach that address. Check it and the internet connection.".to_owned())?;
-    let ok = answer.status().is_success();
-    let body: Value = answer.json().await.map_err(|_| "That address is not a TrophyBase server.".to_owned())?;
-    if ok {
-        Ok(body)
-    } else {
-        Err(body["message"].as_str().unwrap_or("The server refused.").to_owned())
-    }
+    send(http, url, token, body).await.map_err(|e| e.message)
 }

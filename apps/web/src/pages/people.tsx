@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useTask } from "../lib/hooks.ts";
 import { hub, serverInfo } from "../lib/api.ts";
-import { Button, Check, Dialog, Empty, Field, Input, Notice, Problem, Qr, Select } from "../ui.tsx";
+import { Button, Check, Dialog, Empty, Field, Input, Notice, PageHead, Problem, Qr, Select } from "../ui.tsx";
 import { badgeLink } from "./join.tsx";
 
 const assignment = (state: CompState, m: Member): string => {
@@ -58,9 +58,9 @@ export function PeoplePage() {
   const row = (m: WithId<Member>) => {
     const mayEdit = manageable.includes(m.role);
     return (
-      <li key={m.id} className="row" style={{ flexWrap: "nowrap" }}>
+      <li key={m.id} className="row">
         {chosen && mayEdit ? (
-          <span style={{ paddingLeft: ".9rem" }}>
+          <span className="pick">
             <Check
               label={<span hidden>{m.name}</span>}
               checked={chosen.has(m.id)}
@@ -90,10 +90,10 @@ export function PeoplePage() {
 
   return (
     <main className="page">
-      <div className="row between">
-        <h1>{plural(people.length, "person", "people")}</h1>
-        <div className="row">
-          {chosen ? (
+      <PageHead
+        title={plural(people.length, "person", "people")}
+        actions={
+          chosen ? (
             <>
               <Button onClick={() => setChosen(null)}>Cancel</Button>
               <Button kind="main" disabled={!chosen.size || task.busy} onClick={() => void makeBadges(people.filter((m) => chosen.has(m.id)))}>
@@ -108,17 +108,17 @@ export function PeoplePage() {
                 Add a person
               </Button>
             </>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
       {chosen ? <Notice>Choose who needs a badge. Scanning it signs them in without a password. A new badge replaces that person's old one.</Notice> : null}
       <Problem>{task.error}</Problem>
-      <ul className="list">{people.map(row)}</ul>
+      <ul className="list list-wide">{people.map(row)}</ul>
       {people.length < 2 ? <Empty title="Only you so far">Add judges so they can sign in on their own phones.</Empty> : null}
       {former.length ? (
         <details>
           <summary>{plural(former.length, "former member")}</summary>
-          <ul className="list" style={{ marginTop: ".5rem" }}>
+          <ul className="list list-wide" style={{ marginTop: ".5rem" }}>
             {former.map(row)}
           </ul>
         </details>
@@ -219,7 +219,7 @@ function Assign({ value, onChange }: { value: string[]; onChange: (v: string[]) 
             return (
               <details key={s?.id ?? "none"} open={whole || items.some((a) => has.has(a.id))}>
                 <summary>{s?.name ?? "Other activities"}</summary>
-                <div className="stack-s" style={{ padding: ".4rem 0 .4rem 1rem" }}>
+                <div className="checks">
                   {s ? <Check label={<strong>All of {s.name}</strong>} checked={whole} onChange={(on) => toggle(`s:${s.id}`, on)} /> : null}
                   {!whole ? items.map((a) => <Check key={a.id} label={`${a.number}. ${a.name}`} checked={has.has(a.id)} onChange={(on) => toggle(a.id, on)} />) : null}
                 </div>

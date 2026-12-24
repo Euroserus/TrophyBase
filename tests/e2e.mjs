@@ -13,7 +13,7 @@ const SHOTS = "test-results";
 mkdirSync(SHOTS, { recursive: true });
 const safari = process.argv[2] === "webkit";
 const errors = [];
-const cloud = await startCloud(8795, tempDir(), { CREATE_KEY: "beans" });
+const cloud = await startCloud(8795, tempDir(), { SETUP_KEY: "beans" });
 const hub = await startHub(8794, tempDir());
 const signal = await cable(8792, cloud.base); // what Jen's phone is connected through
 const channel = process.platform === "win32" ? "msedge" : undefined;
@@ -47,7 +47,7 @@ const phone = async (name, options = {}) => {
   return { context, page: watch(await context.newPage(), name) };
 };
 
-async function createThrough(page, base, { template, name, code, key }) {
+async function createThrough(page, base, { template, name, code }) {
   await page.goto(`${base}/new`);
   await page.getByRole("button", { name: new RegExp(`^${template}`) }).first().click();
   await page.getByLabel("Competition name").fill(name);
@@ -55,9 +55,19 @@ async function createThrough(page, base, { template, name, code, key }) {
   await page.getByLabel("Your name").fill("Olive Owner");
   await page.getByLabel("Username").fill("olive");
   await page.getByLabel("Password").fill("campfire-7");
-  if (key) await page.getByLabel("Organiser key").fill(key);
   await page.getByRole("button", { name: "Create competition" }).click();
   await page.getByRole("heading", { name, exact: true }).waitFor();
+}
+/** Makes an account on the website and leaves the page on it, waiting for approval. */
+async function signUp(page, { name, email }) {
+  await page.goto(`${cloud.base}/account`);
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("campfire-seven");
+  await page.getByLabel(/^Which group/).fill("1st Durbanville, Kon-Tiki");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("heading", { name: "Waiting for approval" }).waitFor();
 }
 const sent = (page) => page.getByText("All sent").waitFor();
 const press = (page, criterion, mark) => page.getByRole("group", { name: criterion, exact: true }).getByRole("button", { name: mark, exact: true }).click();
@@ -67,11 +77,32 @@ try {
   const boss = watch(await office.newPage(), "organiser");
 
   console.log("Raft competition in the cloud");
+  await step("the first administrator approves an organiser, who meanwhile chose a template", async () => {
+    const admin = watch(await (await desktop.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), "administrator");
+    await signUp(admin, { name: "Ada Admin", email: "ada@example.org" });
+    await admin.getByText("I have a setup key").click();
+    await admin.getByLabel("Setup key").fill("beans");
+    await admin.getByRole("button", { name: "Become administrator" }).click();
+    await admin.getByRole("heading", { name: "Administration" }).waitFor();
+    await signUp(boss, { name: "Olive Owner", email: "olive@example.org" });
+    await boss.goto(`${cloud.base}/new`);
+    await boss.getByRole("button", { name: /^Beaver Rose/ }).first().click();
+    await boss.getByText("An administrator still has to approve your account.").waitFor();
+    assert.equal(await boss.getByRole("button", { name: "Create competition" }).count(), 0);
+    await admin.goto(`${cloud.base}/admin`);
+    await admin.getByRole("button", { name: "Approve Olive Owner" }).waitFor();
+    await shot(admin, "00-admin");
+    await admin.getByRole("button", { name: "Approve Olive Owner" }).click();
+    await admin.getByText("Nobody. New accounts appear here.").waitFor();
+    await admin.context().close();
+    await boss.reload();
+    await boss.getByRole("button", { name: "Create competition" }).waitFor();
+  });
   await step("organiser starts from the Kon-Tiki template", async () => {
     await boss.goto(`${cloud.base}/app`);
     await boss.getByRole("link", { name: "New competition" }).waitFor();
     await shot(boss, "01-home");
-    await createThrough(boss, cloud.base, { template: "Kon-Tiki Raft", name: "Kon-Tiki 2027 Raft", code: "KT27", key: "beans" });
+    await createThrough(boss, cloud.base, { template: "Kon-Tiki Raft", name: "Kon-Tiki 2027 Raft", code: "KT27" });
     await sent(boss);
     await shot(boss, "02-setup");
   });
@@ -287,9 +318,19 @@ try {
   await step("a copy goes to the cloud when there is internet", async () => {
     await pc.getByRole("link", { name: "Backup" }).click();
     await pc.getByRole("heading", { name: "Phones at the venue" }).waitFor();
+    await pc.getByText(/^The website is/).click();
+    await pc.getByLabel("Website address").fill(cloud.base);
+    await pc.getByRole("button", { name: "Sign in to the website" }).click();
+    const code = (await pc.getByText(/^[A-Z]{4}-[A-Z]{4}$/).innerText()).trim();
+    // In a tab of the organiser's own browser, where the account is signed in.
+    const tab = watch(await office.newPage(), "linking");
+    await tab.goto(await pc.getByText(/\/link\?code=[A-Z-]+$/).innerText());
+    await tab.getByText(code, { exact: true }).waitFor();
+    await shot(tab, "17-link");
+    await tab.getByRole("button", { name: "Allow this PC" }).click();
+    await tab.getByRole("heading", { name: "Your PC is linked" }).waitFor();
+    await tab.close();
     await pc.getByRole("button", { name: "Copy to the cloud" }).click();
-    await pc.getByLabel("Cloud address").fill(cloud.base);
-    await pc.getByLabel("Organiser key").fill("beans");
     await pc.getByRole("button", { name: "Copy", exact: true }).click();
     await pc.getByText(/^In step with/).waitFor({ timeout: 40_000 });
     await shot(pc, "17-backup");

@@ -56,7 +56,7 @@ export function StagePage() {
   const visible = new Set(places.slice(0, slide.shown));
   const division = state.divisions.find((d) => d.id === t.trophy.divisionId)?.name;
   return (
-    <main className="stage" onClick={() => go(1)}>
+    <main className="stage" style={state.settings.accent ? ({ "--comp": state.settings.accent } as object) : undefined} onClick={() => go(1)}>
       <p className="stage-sub">{state.settings.name}</p>
       <h1>{t.trophy.name}</h1>
       <p className="stage-sub">{[t.trophy.description, division].filter(Boolean).join(" · ") || " "}</p>

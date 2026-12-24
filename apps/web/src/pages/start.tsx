@@ -1,17 +1,20 @@
-import { ROLE_LABELS } from "@trophybase/core";
+import { ROLE_LABELS, type OnlineComp } from "@trophybase/core";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
+import { openOnline, useAccount, useLoad } from "../lib/account.ts";
 import { hub, serverInfo, type HubHealth } from "../lib/api.ts";
 import { forgetSession, savedSessions, unsentCount, type SavedSession } from "../lib/db.ts";
 import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { Button, Confirm, Empty, Input, Notice, PickFile, Problem } from "../ui.tsx";
+import "./account.css";
 
 export function StartPage() {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
   const [server, setServer] = useState<HubHealth | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [code, setCode] = useState("");
+  const { account } = useAccount();
   const [, go] = useLocation();
   const load = () => savedSessions().then(setSessions, () => setStorageError(true));
   useEffect(() => {
@@ -31,6 +34,7 @@ export function StartPage() {
             <h1>TrophyBase</h1>
             <p>Scoring for Scout competitions that keeps working without internet.</p>
           </div>
+          <AccountChip />
         </div>
       </header>
       <main className="page">
@@ -48,6 +52,8 @@ export function StartPage() {
             </ul>
           </section>
         ) : null}
+
+        {account?.status === "approved" && sessions ? <Online key={account.id} here={new Set(sessions.map((s) => s.compId))} /> : null}
 
         {others.length ? (
           <section className="stack">
@@ -102,6 +108,48 @@ export function StartPage() {
         {sessions && !sessions.length && !server ? <Empty title="No connection">Connect to the internet or the venue Wi-Fi to sign in for the first time.</Empty> : null}
       </main>
     </>
+  );
+}
+
+/** The organiser's account on the website, small: most people here only judge. */
+function AccountChip() {
+  const { phase, account } = useAccount();
+  if (phase !== "ready") return null;
+  return (
+    <Link className="ac-chip" href="/account">
+      <span>{account ? account.name : "Sign in"}</span>
+      {account?.status === "pending" ? <i>waiting</i> : null}
+    </Link>
+  );
+}
+
+/** Competitions this account made on another device. Nothing is shown when they cannot be asked for. */
+function Online({ here }: { here: Set<string> }) {
+  const { data } = useLoad<OnlineComp[]>("account/comps");
+  const [, go] = useLocation();
+  const task = useTask();
+  const list = data?.filter((c) => !here.has(c.id)) ?? [];
+  if (!list.length) return null;
+  return (
+    <section className="stack">
+      <h2>Online, not on this device yet</h2>
+      <ul className="list">
+        {list.map((c) => (
+          <li key={c.id}>
+            <button type="button" className="item" disabled={task.busy} onClick={() => void task.run(async () => go(`/c/${encodeURIComponent((await openOnline(c)).sid)}/`))}>
+              <span className="item-main">
+                <strong>{c.name}</strong>
+                <span>
+                  {c.code}, created {ago(c.createdAt)}
+                </span>
+              </span>
+              <span className="btn btn-small">Open</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Problem>{task.error}</Problem>
+    </section>
   );
 }
 

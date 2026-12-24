@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, Redirect, useLocation } from "wouter";
 import { clock, csv, download, fileStamp, num, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useResults, useTask } from "../lib/hooks.ts";
-import { Button, Check, Dialog, Empty, Field, Input, Notice, NumberInput, Problem, Select, TeamNumber } from "../ui.tsx";
+import { Button, Check, Dialog, Empty, Field, Input, Notice, NumberInput, PageHead, Problem, Select, TeamNumber } from "../ui.tsx";
 
 export const sourceName = (state: CompState, s: TrophySource) =>
   s.type === "all" ? "Everything" : s.type === "section" ? (state.sections.find((x) => x.id === s.id)?.name ?? "Removed section") : (state.activities.find((x) => x.id === s.id)?.name ?? "Removed activity");
@@ -32,36 +32,26 @@ export function ResultsPage({ open }: { open?: string }) {
 
   return (
     <main className="page">
-      <div className="row between">
-        <Select aria-label="Trophy" style={{ width: "auto", maxWidth: "100%" }} value={trophy.id} onChange={(e) => go(`/results/${e.target.value}`)}>
-          {results.trophies.map((t) => (
-            <option key={t.trophy.id} value={t.trophy.id}>
-              {t.trophy.name}
-            </option>
-          ))}
-        </Select>
-        <div className="row">
-          {access.at("scorer") ? <Button onClick={() => setDialog("penalties")}>Penalties{state.penalties.length ? ` (${state.penalties.length})` : ""}</Button> : null}
-          <Button onClick={() => download(`${trophy.name} ${fileStamp()}.csv`, trophyCsv(state, current), "text/csv")}>Export table</Button>
-          {access.at("scorer") ? <Button onClick={() => download(`${state.settings.name} all marks ${fileStamp()}.csv`, marksCsv(state, results), "text/csv")}>Export all marks</Button> : null}
-          {access.at("admin") ? (
-            <>
-              <Link className="btn" href="/stage">
-                Prize-giving
-              </Link>
-              <Button kind="main" onClick={() => setDialog("publish")}>
-                {state.published ? "Published" : "Publish"}
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
-      <div className="stack-s">
-        <h1>{trophy.name}</h1>
-        <p className="soft">
-          {[trophy.description, trophy.divisionId ? state.divisions.find((d) => d.id === trophy.divisionId)?.name : "", trophy.mode === "weighted" ? "weighted percentages" : `out of ${num(current.max)}`].filter(Boolean).join(" · ")}
-        </p>
-      </div>
+      <PageHead
+        title={trophy.name}
+        actions={
+          <>
+            {access.at("scorer") ? <Button onClick={() => setDialog("penalties")}>Penalties{state.penalties.length ? ` (${state.penalties.length})` : ""}</Button> : null}
+            {access.at("admin") ? (
+              <>
+                <Link className="btn" href="/stage">
+                  Prize-giving
+                </Link>
+                <Button kind="main" onClick={() => setDialog("publish")}>
+                  {state.published ? "Published" : "Publish"}
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      >
+        {[trophy.description, trophy.divisionId ? state.divisions.find((d) => d.id === trophy.divisionId)?.name : "", trophy.mode === "weighted" ? "weighted percentages" : `out of ${num(current.max)}`].filter(Boolean).join(" · ")}
+      </PageHead>
       {missing ? (
         <Notice kind="warn" action={<Link className="btn btn-small" href="/progress">See what is missing</Link>}>
           Not final: {plural(missing, "sheet is", "sheets are")} still outstanding for this trophy.
@@ -70,6 +60,19 @@ export function ResultsPage({ open }: { open?: string }) {
         <Notice kind="good">Every sheet for this trophy is in.</Notice>
       ) : null}
       {state.conflicts.some((c) => c.entity === "score" || c.entity === "sheet" || c.entity === "match") ? <Notice kind="warn">Some marks are in dispute. Settle them on the Progress page before announcing anything.</Notice> : null}
+      <div className="row between">
+        <Select aria-label="Trophy" className="input fit" value={trophy.id} onChange={(e) => go(`/results/${e.target.value}`)}>
+          {results.trophies.map((t) => (
+            <option key={t.trophy.id} value={t.trophy.id}>
+              {t.trophy.name}
+            </option>
+          ))}
+        </Select>
+        <div className="row">
+          <Button kind="quiet" onClick={() => download(`${trophy.name} ${fileStamp()}.csv`, trophyCsv(state, current), "text/csv")}>Export table</Button>
+          {access.at("scorer") ? <Button kind="quiet" onClick={() => download(`${state.settings.name} all marks ${fileStamp()}.csv`, marksCsv(state, results), "text/csv")}>Export all marks</Button> : null}
+        </div>
+      </div>
       <div className="table-wrap">
         <table>
           <thead>
@@ -93,13 +96,15 @@ export function ResultsPage({ open }: { open?: string }) {
                 <tr key={r.teamId} className={r.place <= trophy.places ? "podium" : ""}>
                   <td className="place">{r.place}</td>
                   <td>
-                    <button type="button" className="link row" onClick={() => setDetail(r.teamId)}>
-                      <TeamNumber n={team.number} />
-                      <span>{team.name}</span>
-                    </button>
-                    {r.tied ? <span className="small soft">Tied </span> : null}
-                    {r.tieBroken ? <span className="small soft">Placed on tie-breaker </span> : null}
-                    {r.missing.length ? <span className="small soft">{r.missing.length} outstanding</span> : null}
+                    <div className="standing">
+                      <button type="button" className="link team" onClick={() => setDetail(r.teamId)}>
+                        <TeamNumber n={team.number} />
+                        <span>{team.name}</span>
+                      </button>
+                      {r.tied ? <span className="small soft">Tied </span> : null}
+                      {r.tieBroken ? <span className="small soft">Placed on tie-breaker </span> : null}
+                      {r.missing.length ? <span className="small soft">{r.missing.length} outstanding</span> : null}
+                    </div>
                   </td>
                   {r.parts.length === parts.length
                     ? r.parts.map((p, i) => (
@@ -273,7 +278,7 @@ function PenaltiesDialog({ onClose }: { onClose: () => void }) {
           {state.penalties.map((p: WithId<Penalty>) => {
             const t = state.teams.find((x) => x.id === p.teamId);
             return (
-              <li key={p.id} className="item" style={{ cursor: "default" }}>
+              <li key={p.id} className="item item-still">
                 <TeamNumber n={t?.number ?? "?"} />
                 <span className="item-main">
                   <strong>

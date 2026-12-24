@@ -1,10 +1,12 @@
 import { REASONS, type Backup, type Outbox } from "@trophybase/core";
 import { useEffect, useState } from "react";
-import { hub, serverInfo, type HubHealth, type HubInfo } from "../lib/api.ts";
+import { siteName, useHubAccount } from "../lib/account.ts";
+import { hub, serverInfo, type CloudStatus, type HubHealth, type HubInfo } from "../lib/api.ts";
 import { ago, clock, download, fileStamp, plural } from "../lib/format.ts";
 import { handoverLink, pcAddress } from "../lib/handover.ts";
 import { useAccess, useClient, useComp, useNow, usePreference, useStatus, useTask } from "../lib/hooks.ts";
 import { Button, Confirm, Field, Input, Notice, PickFile, Problem, Qr } from "../ui.tsx";
+import "./account.css";
 import { describeData, describeKey } from "./progress.tsx";
 
 export function SafetyPage() {
@@ -103,7 +105,7 @@ export function SafetyPage() {
       ) : null}
 
       <section className="panel stack">
-        <h2>Account</h2>
+        <h2>Your sign-in</h2>
         <p>
           Signed in as {client.me.name} ({client.me.username}).
         </p>
@@ -194,11 +196,7 @@ function ThisPc() {
   const now = useNow();
   const [info, setInfo] = useState<HubInfo | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [cloudUrl, setCloudUrl] = usePreference("cloud-url", "https://trophybase.org");
-  const [key, setKey] = useState("");
   const [picked, setPicked] = useState(0);
-  const [unlinking, setUnlinking] = useState(false);
   const task = useTask();
   const load = () => hub("info").then(setInfo, () => {});
   useEffect(() => {
@@ -217,9 +215,9 @@ function ThisPc() {
         {address ? (
           <div className="row" style={{ alignItems: "flex-start", gap: "1.25rem" }}>
             <Qr text={`${address}/join/${code}`} size={170} />
-            <div className="stack-s grow">
+            <div className="stack-s ac-room">
               <p>Phones on the same Wi-Fi, or on this PC's hotspot, can score without internet. Scan this, or open:</p>
-              <strong style={{ fontSize: "1.25rem" }}>{address}</strong>
+              <strong className="ac-url" style={{ fontSize: "1.25rem" }}>{address}</strong>
               {info.addresses.length > 1 ? (
                 <Button className="btn-small" onClick={() => setPicked((picked + 1) % info.addresses.length)}>
                   Not working? Try another address ({picked + 1} of {info.addresses.length})
@@ -233,36 +231,7 @@ function ThisPc() {
         )}
       </section>
 
-      <section className="panel stack">
-        <h2>Cloud copy</h2>
-        {cloud ? (
-          <>
-            {cloud.error ? (
-              <Notice kind="warn">
-                {cloud.error} Last in step {ago(cloud.lastOk, now)}.
-              </Notice>
-            ) : cloud.upToDate ? (
-              <Notice kind="good">In step with {cloud.url}, checked {ago(cloud.lastOk, now)}.</Notice>
-            ) : (
-              <Notice>Copying to {cloud.url}…</Notice>
-            )}
-            {access.at("owner") ? (
-              <div>
-                <Button onClick={() => setUnlinking(true)}>Disconnect from the cloud</Button>
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <p className="soft">This competition lives only on this PC. That is fine; the backups below still protect it. With a cloud copy, judges can also score from anywhere with a signal.</p>
-            {access.at("owner") ? (
-              <div>
-                <Button onClick={() => setUploading(true)}>Copy to the cloud</Button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </section>
+      <CloudCopy compId={compId} cloud={cloud ?? null} owner={access.at("owner")} onChange={load} />
 
       <section className="panel stack">
         <h2>Automatic backups</h2>
@@ -277,7 +246,7 @@ function ThisPc() {
             void task.run(async () => setInfo(await hub("settings", { extraBackupDir: folder ?? info.extraBackupDir ?? "" }))).then((ok) => ok && setFolder(null));
           }}
         >
-          <div className="grow">
+          <div className="ac-room">
             <Field label="Also copy to this folder" hint="A OneDrive or Google Drive folder, or a USB stick. If this PC dies, that copy survives.">
               <Input value={folder ?? info.extraBackupDir ?? ""} placeholder="C:\Users\you\OneDrive\Scouts" onChange={(e) => setFolder(e.target.value)} />
             </Field>
@@ -289,40 +258,168 @@ function ThisPc() {
             Back up now
           </Button>
         </form>
-        {!uploading ? <Problem>{task.error}</Problem> : null}
+        <Problem>{task.error}</Problem>
       </section>
 
-      {uploading ? (
+    </>
+  );
+}
+
+const WEBSITE = "https://trophybase.org";
+
+/** The copy of this competition on the website, and the organiser's account that may make one. */
+function CloudCopy({ compId, cloud, owner, onChange }: { compId: string; cloud: CloudStatus | null; owner: boolean; onChange: () => unknown }) {
+  const now = useNow();
+  const { linked, error, check, start, signOut } = useHubAccount();
+  const [url, setUrl] = usePreference("cloud-url", WEBSITE);
+  const [asking, setAsking] = useState<"copy" | "disconnect" | null>(null);
+  const task = useTask();
+  const account = linked?.account;
+  const site = linked?.url ?? url;
+  const close = () => {
+    setAsking(null);
+    task.clear();
+  };
+
+  const next = () => {
+    if (cloud)
+      return (
+        <div>
+          <Button onClick={() => setAsking("disconnect")}>Disconnect from the cloud</Button>
+        </div>
+      );
+    if (linked?.waiting)
+      return (
+        <>
+          <div>
+            <h3>Confirm this in your browser</h3>
+            <p>A browser window has opened. Sign in there, check that it shows this code, and allow this PC.</p>
+          </div>
+          <div className="ac-code">{linked.waiting.userCode}</div>
+          <p className="soft">
+            No window? Open this address on any phone or computer: <span className="ac-url">{linked.waiting.url}</span>
+          </p>
+          <div className="row">
+            <Button disabled={task.busy} onClick={() => void task.run(signOut)}>
+              Cancel
+            </Button>
+            <span className="soft" role="status">
+              Waiting for you to confirm…
+            </span>
+          </div>
+        </>
+      );
+    if (!linked) return null;
+    if (!account)
+      return (
+        <>
+          <div>
+            <Button disabled={task.busy || !url.trim()} onClick={() => void task.run(() => start(url.trim()))}>
+              {task.busy ? "Connecting…" : "Sign in to the website"}
+            </Button>
+          </div>
+          <details className="ac-quiet">
+            <summary>The website is {siteName(url) || "not filled in"}. Use another one</summary>
+            <Field label="Website address" hint={`Normally ${WEBSITE}`}>
+              <Input value={url} placeholder={WEBSITE} inputMode="url" autoCapitalize="none" autoComplete="off" onChange={(e) => setUrl(e.target.value)} />
+            </Field>
+          </details>
+        </>
+      );
+    if (account.status === "approved")
+      return (
+        <div>
+          <Button kind="main" onClick={() => setAsking("copy")}>
+            Copy to the cloud
+          </Button>
+        </div>
+      );
+    if (account.status === "blocked") return <Notice kind="bad">This account is blocked, so it cannot put competitions online. The competition on this PC is not affected.</Notice>;
+    return (
+      <Notice
+        kind="warn"
+        action={
+          <Button disabled={task.busy} onClick={() => void task.run(check)}>
+            {task.busy ? "Checking…" : "Check again"}
+          </Button>
+        }
+      >
+        An administrator still has to approve your account. Until then everything on this PC works as usual.
+      </Notice>
+    );
+  };
+
+  return (
+    <section className="panel stack">
+      <h2>Cloud copy</h2>
+      {!cloud ? (
+        <p className="soft">This competition lives only on this PC. That is fine; the backups below still protect it. With a copy on the website, judges can also score from anywhere with a signal.</p>
+      ) : cloud.error ? (
+        <Notice kind="warn">
+          {cloud.error} Last in step {ago(cloud.lastOk, now)}.
+        </Notice>
+      ) : cloud.upToDate ? (
+        <Notice kind="good">
+          In step with {cloud.url}, checked {ago(cloud.lastOk, now)}.
+        </Notice>
+      ) : (
+        <Notice>Copying to {cloud.url}…</Notice>
+      )}
+      {owner && account ? (
+        <div className="ac-head">
+          <p>
+            This PC is signed in to {siteName(site)} as <strong>{account.name}</strong> <span className="soft">({account.email})</span>.
+          </p>
+          <Button disabled={task.busy} onClick={() => void task.run(signOut)}>
+            Sign out
+          </Button>
+        </div>
+      ) : null}
+      {owner ? next() : null}
+      {asking ? null : <Problem>{task.error ?? linked?.error ?? (owner && !linked ? error : null)}</Problem>}
+      {asking === "copy" ? (
         <Confirm
           title="Copy to the cloud"
           action={task.busy ? "Copying…" : "Copy"}
-          busy={task.busy || !cloudUrl}
+          busy={task.busy}
           error={task.error}
-          onClose={() => setUploading(false)}
-          onConfirm={() => void task.run(() => hub("upload", { compId, url: cloudUrl, createKey: key })).then((ok) => {
-              if (!ok) return;
-              setUploading(false);
-              void load();
-            })}
+          onClose={close}
+          onConfirm={() =>
+            void task.run(async () => {
+              try {
+                await hub("upload", { compId, url: site });
+              } catch (e) {
+                void check(); // the account may have been blocked or unlinked meanwhile
+                throw e;
+              }
+              setAsking(null);
+              onChange();
+            })
+          }
         >
-          <p className="soft">People can then sign in there with the same code, usernames and passwords.</p>
-          <Field label="Cloud address">
-            <Input value={cloudUrl} placeholder="https://trophybase.org" onChange={(e) => setCloudUrl(e.target.value)} />
-          </Field>
-          <Field label="Organiser key" hint="Leave empty if that server does not use one.">
-            <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} />
-          </Field>
+          <p>People can then sign in at {siteName(site)} with the same code, usernames and passwords. Marks pass both ways whenever this PC has internet.</p>
         </Confirm>
       ) : null}
-      {unlinking ? (
-        <Confirm title="Disconnect from the cloud?" action="Disconnect" danger onClose={() => setUnlinking(false)} onConfirm={() => void hub("unlink", { compId }).then(() => {
-              setUnlinking(false);
-              void load();
-            })}>
+      {asking === "disconnect" ? (
+        <Confirm
+          title="Disconnect from the cloud?"
+          action="Disconnect"
+          danger
+          busy={task.busy}
+          error={task.error}
+          onClose={close}
+          onConfirm={() =>
+            void task.run(async () => {
+              await hub("unlink", { compId });
+              setAsking(null);
+              onChange();
+            })
+          }
+        >
           <p>Both copies stay as they are, but marks no longer pass between them. You can connect again later.</p>
         </Confirm>
       ) : null}
-    </>
+    </section>
   );
 }
 

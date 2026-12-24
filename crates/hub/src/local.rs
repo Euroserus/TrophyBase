@@ -10,12 +10,13 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use reqwest::Url;
 use serde_json::{json, Value};
 
 use crate::api::{body, code_ok, text, ApiError, Answer};
 use crate::cloud::{self, Link};
 use crate::store::parse_event;
-use crate::{access_import, backup, Comp, Hub};
+use crate::{access_import, account, backup, Comp, Hub};
 
 pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
     Router::new()
@@ -27,6 +28,7 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
         .route("/backup", post(back_up))
         .route("/restore", post(restore))
         .route("/access", post(access))
+        .nest("/account", account::router())
         .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
         .route_layer(middleware::from_fn_with_state(hub, only_this_pc))
 }
@@ -55,13 +57,11 @@ fn bad(message: impl Into<String>) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, "failed", message)
 }
 
-fn cloud_url(r: &Value) -> Result<String, ApiError> {
-    let url = text(r, "url").trim().trim_end_matches('/').to_owned();
-    if url.starts_with("https://") || url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1") {
-        Ok(url)
-    } else {
-        Err(bad("The cloud address must start with https://"))
-    }
+/// The site's own address, without any path. Only this PC itself may be asked without encryption.
+pub fn cloud_url(r: &Value) -> Result<String, ApiError> {
+    let url = Url::parse(text(r, "url").trim()).ok();
+    let safe = url.filter(|u| u.scheme() == "https" || (u.scheme() == "http" && matches!(u.host_str(), Some("localhost" | "127.0.0.1"))));
+    safe.map(|u| u.origin().ascii_serialization()).ok_or_else(|| bad("The cloud address must start with https://"))
 }
 
 fn connect(comp: &Comp, mut link: Link) -> Result<(), ApiError> {
@@ -111,14 +111,9 @@ async fn upload(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
     let r = body(&raw)?;
     let url = cloud_url(&r)?;
     let comp = hub.comp(&text(&r, "compId")).ok_or_else(|| bad("That competition is not on this PC."))?;
-    let key = cloud::post(
-        &hub.http,
-        &format!("{url}/api/adopt"),
-        None,
-        &json!({ "compId": comp.id, "code": comp.code, "createKey": text(&r, "createKey"), "label": "Scoring PC" }),
-    )
-    .await
-    .map_err(bad)?;
+    let name = comp.store().name()?;
+    let ask = json!({ "compId": comp.id, "code": comp.code, "name": name, "label": "Scoring PC" });
+    let key = account::call(&hub, &url, "/api/adopt", &ask).await?;
     connect(&comp, Link::new(&url, &text(&key, "token")))?;
     Ok(Json(json!({ "ok": true })))
 }

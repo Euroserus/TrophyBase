@@ -14,6 +14,8 @@ function offline(): Plugin {
     closeBundle() {
       const files = readdirSync(out, { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile() && f.name !== "sw.js" && !f.name.endsWith(".woff"))
+        // Pictures of the public homepage are no use to a judge without signal.
+        .filter((f) => !relative(out, f.parentPath).startsWith("home"))
         .map((f) => join(f.parentPath, f.name))
         .sort();
       const hash = createHash("sha256");

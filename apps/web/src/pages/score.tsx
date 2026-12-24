@@ -16,11 +16,11 @@ import {
   type Team,
   type WithId,
 } from "@trophybase/core";
-import { Fragment, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { describeScoring, formatTime, formatValue, num, ordinal, parseNumber, parseTime, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useDoc, usePreference } from "../lib/hooks.ts";
-import { Button, Confirm, Empty, Field, Input, Notice, NumberInput, Select, Tabs, TeamNumber, Textarea } from "../ui.tsx";
+import { Button, Confirm, Empty, Field, Icon, Input, Notice, NumberInput, PageHead, Select, Tabs, TeamNumber, Textarea } from "../ui.tsx";
 import { TournamentPage } from "./tournament.tsx";
 
 export function ScorePages() {
@@ -60,12 +60,13 @@ function ActivityList() {
 
   return (
     <main className="page">
+      <PageHead title="Activities" />
       {list.length > 8 ? (
-        <div className="row">
+        <div className="row row-tight">
           <div className="grow">
             <Input type="search" aria-label="Find an activity" placeholder="Find an activity by name or number" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <Button aria-pressed={mineOnly} kind={mineOnly ? "main" : "plain"} onClick={() => setMineOnly(!mineOnly)}>
+          <Button aria-pressed={mineOnly} className="btn-toggle nowrap" onClick={() => setMineOnly(!mineOnly)}>
             Unfinished only
           </Button>
         </div>
@@ -77,19 +78,18 @@ function ActivityList() {
       ) : null}
       {list.length && !shown.length ? <Empty title={words ? "Nothing matches" : "Everything is marked"} /> : null}
       {groups.map(({ s, items }) => (
-        <Fragment key={s?.id ?? "none"}>
-          {groups.length > 1 || s ? <h2 className="group-title">{s?.name ?? "Other"}</h2> : null}
-          <ul className="list">
+        <section key={s?.id ?? "none"} className="stack-s">
+          {groups.length > 1 || s ? <h2>{s?.name ?? "Other"}</h2> : null}
+          <ul className="list list-wide">
             {items.map((a) => {
               const total = results.get(a.id)!.rows.size;
               const n = done(a);
               return (
                 <li key={a.id}>
                   <Link className="item" href={`/score/${a.id}`}>
+                    <span className="ref">{a.number}.</span>{" "}
                     <span className="item-main">
-                      <strong>
-                        {a.number}. {a.name}
-                      </strong>
+                      <strong>{a.name}</strong>
                       <span>{[a.opens && `${a.opens}${a.closes ? `–${a.closes}` : ""}`, a.location, `out of ${num(results.get(a.id)!.max)}`].filter(Boolean).join(" · ")}</span>
                     </span>
                     {a.status === "locked" ? <span className="tag">Locked</span> : null}
@@ -102,7 +102,7 @@ function ActivityList() {
               );
             })}
           </ul>
-        </Fragment>
+        </section>
       ))}
     </main>
   );
@@ -133,29 +133,30 @@ function ActivityPage({ id }: { id: Id }) {
 
   return (
     <main className={`page ${view === "table" && !tournament ? "page-wide" : ""}`}>
-      <Link href="/score">← All activities</Link>
-      <div className="row between">
-        <div className="stack-s">
-          <h1>
-            {activity.number}. {activity.name}
-          </h1>
-          <p className="soft">
-            {describeScoring(activity)}, out of {num(result.max)}
-            {result.worth !== result.max ? `, worth ${num(result.worth)}` : ""}
-          </p>
-        </div>
-        {!tournament && access.at("scorer") ? (
-          <Tabs
-            label="View"
-            value={view}
-            onChange={setView}
-            options={[
-              ["list", "Team by team"],
-              ["table", "Whole table"],
-            ]}
-          />
-        ) : null}
-      </div>
+      <PageHead
+        back={
+          <Link className="crumb" href="/score">
+            ← All activities
+          </Link>
+        }
+        title={`${activity.number}. ${activity.name}`}
+        actions={
+          !tournament && access.at("scorer") ? (
+            <Tabs
+              label="View"
+              value={view}
+              onChange={setView}
+              options={[
+                ["list", "Team by team"],
+                ["table", "Whole table"],
+              ]}
+            />
+          ) : null
+        }
+      >
+        {describeScoring(activity)}, out of {num(result.max)}
+        {result.worth !== result.max ? `, worth ${num(result.worth)}` : ""}
+      </PageHead>
       {activity.instructions ? (
         <details className="panel" open={!access.at("scorer")}>
           <summary>Judge's instructions</summary>
@@ -263,12 +264,14 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
   };
 
   return (
-    <main className="page page-narrow" style={{ paddingBottom: "1rem" }}>
-      <div className="row between">
-        <Link href={`/score/${activityId}`}>← {activity.name}</Link>
-        <span className="row">
-          <Step to={others[at - 1]} label="Previous team" sign="‹" activityId={activityId} />
-          <Step to={others[at + 1]} label="Next team" sign="›" activityId={activityId} />
+    <main className="page page-narrow page-sheet">
+      <div className="sheet-top">
+        <Link className="crumb" href={`/score/${activityId}`}>
+          ← {activity.name}
+        </Link>
+        <span className="row row-tight">
+          <Step to={others[at - 1]} label="Previous team" sign="left" activityId={activityId} />
+          <Step to={others[at + 1]} label="Next team" sign="right" activityId={activityId} />
         </span>
       </div>
       <div className="sheet-head">
@@ -362,11 +365,17 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
   );
 }
 
-function Step({ to, label, sign, activityId }: { to?: WithId<Team>; label: string; sign: string; activityId: Id }) {
-  if (!to) return <span className="btn btn-small" aria-hidden style={{ opacity: 0.3 }}>{sign}</span>;
+function Step({ to, label, sign, activityId }: { to?: WithId<Team>; label: string; sign: "left" | "right"; activityId: Id }) {
+  if (!to) {
+    return (
+      <span className="btn btn-icon" aria-hidden style={{ opacity: 0.3 }}>
+        <Icon name={sign} />
+      </span>
+    );
+  }
   return (
-    <Link className="btn btn-small" aria-label={`${label}, ${to.number} ${to.name}`} href={`/score/${activityId}/${to.id}`}>
-      {sign}
+    <Link className="btn btn-icon" aria-label={`${label}, ${to.number} ${to.name}`} href={`/score/${activityId}/${to.id}`}>
+      <Icon name={sign} />
     </Link>
   );
 }
@@ -440,11 +449,11 @@ function CriterionInput({ criterion: c, cell, disabled, onMark }: { criterion: C
     input = (
       <div className="stepper">
         <button type="button" className="key" aria-label="Less" disabled={disabled || v === 0} onClick={() => onMark(v === null ? start : Math.max(0, v - by))}>
-          −
+          <Icon name="minus" />
         </button>
         <NumberInput aria-label={c.name} value={v} disabled={disabled} placeholder={c.kind === "deduct" ? "faults" : c.kind === "count" ? "how many" : `0 to ${num(c.max)}`} onChange={onMark} onFocus={(e) => e.target.select()} />
         <button type="button" className="key" aria-label="More" disabled={disabled || (v !== null && v >= top)} onClick={() => onMark(v === null ? (c.kind === "deduct" ? 0 : Math.min(top, by)) : Math.min(top, v + by))}>
-          +
+          <Icon name="plus" />
         </button>
       </div>
     );
@@ -614,7 +623,7 @@ function TableEntry({ activity, result, blocked }: { activity: WithId<Activity>;
               return (
                 <tr key={t.id}>
                   <td className="nowrap">
-                    <Link href={`/score/${activity.id}/${t.id}`} tabIndex={-1} className="row" style={{ flexWrap: "nowrap", textDecoration: "none" }}>
+                    <Link href={`/score/${activity.id}/${t.id}`} tabIndex={-1} className="team">
                       <TeamNumber n={t.number} /> {t.name}
                     </Link>
                   </td>
