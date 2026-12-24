@@ -5260,7 +5260,7 @@ dependencies = [
 
 [[package]]
 name = "trophybase-desktop"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "keepawake",
  "serde_json",
@@ -5275,7 +5275,7 @@ dependencies = [
 
 [[package]]
 name = "trophybase-hub"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "getrandom 0.4.4",
