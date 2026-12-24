@@ -67,3 +67,7 @@ The browser tests need `npm run build` first, and use Microsoft Edge on Windows.
 | `crates/hub` | The desktop app's server, in Rust |
 | `apps/desktop` | The Tauri window around it |
 | `tools` | Access export, icons |
+
+## Licence
+
+[MIT](LICENSE): use it, change it and share it, as long as the licence text stays with it.
