@@ -3,6 +3,7 @@ import type { CreateRequest, Health, LoginRequest, Session, Template, TemplateCa
 import { checkCode, checkCreate, errorResponse, HttpError, json, readBody, sameText } from "@trophybase/core/server";
 import { Competition } from "./competition.ts";
 import { Registry } from "./registry.ts";
+import { version } from "../../../package.json";
 
 export { Competition, Registry };
 
@@ -14,7 +15,6 @@ export interface Env {
   CREATE_KEY?: string;
 }
 
-const VERSION = "0.1.0";
 const COMP_ID = /^[a-z0-9]{8,32}$/;
 
 export default {
@@ -53,7 +53,7 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   const post = request.method === "POST";
 
   if (path[0] === "health") {
-    return json({ ok: true, kind: "cloud", version: VERSION, time: Date.now(), createKeyNeeded: !!env.CREATE_KEY } satisfies Health);
+    return json({ ok: true, kind: "cloud", version, time: Date.now(), createKeyNeeded: !!env.CREATE_KEY } satisfies Health);
   }
 
   if (path[0] === "comps" && post) {

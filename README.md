@@ -1,5 +1,7 @@
 # TrophyBase
 
+**[Download for Windows or Mac](https://github.com/Euroserus/TrophyBase/releases/latest)**
+
 Scoring for Scout competitions, built to replace the old Access database. Marks are saved on whatever device they are typed on first, and travel to the others whenever there is a connection.
 
 It runs in two places, and either one is enough on its own:
@@ -19,19 +21,25 @@ npm run desktop          the desktop app, in development
 npm run cloud:dev        the website, on this PC only
 ```
 
-`npm run desktop:build` makes the installer in `target/release/bundle`. A Mac installer has to be built on a Mac: the **Desktop apps** workflow in `.github/workflows` does both on GitHub.
+`npm run desktop:build` makes the installer in `target/release/bundle`.
+
+## Release a new version
+
+```
+npm run release 0.2.0
+```
+
+This sets the version and pushes a tag. GitHub then builds the Windows and Mac apps and publishes them under [Releases](https://github.com/Euroserus/TrophyBase/releases/latest). Installed copies check there when they start and offer the update; nothing installs without a yes. The website is separate: run `npm run cloud:deploy` for that.
+
+Updates are signed. The private key is in the repository secrets and in `~/.tauri/trophybase.key` on the PC that made it. **Keep a copy somewhere safe**: without it, installed copies refuse every future update and have to be reinstalled by hand.
 
 ## Put it on Cloudflare
 
 ```
-cd apps/cloud
-npx wrangler login
-npx wrangler secret put CREATE_KEY     choose an organiser key
-cd ../..
 npm run cloud:deploy
 ```
 
-The last command prints the address. Set the organiser key: without one, anybody who finds the site can create competitions on it. Judges never need it.
+The first time, a browser opens to sign in to Cloudflare. This sign-in is kept apart from any other on the PC. At the end it prints the address and an **organiser key**, which is needed to create competitions there so that strangers cannot. Judges never need it. Run the same command again to update the site; `npm run cloud:login` switches to another account.
 
 The free plan allows 100 000 database writes a day and each mark uses about five, so it covers roughly 20 000 marks a day. A Gordon Shield with 40 teams adds up to about 9 000 marks. If the limit is reached, the website stops until midnight UTC. Phones and the desktop app keep working and catch up afterwards, but for a big weekend the paid plan (from 5 USD a month) removes the worry.
 

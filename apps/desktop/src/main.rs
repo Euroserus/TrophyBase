@@ -2,6 +2,8 @@
 //! this program; everything of substance is in crates/hub.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -25,6 +27,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data = match std::env::var_os("TROPHYBASE_DATA") {
                 Some(folder) => folder.into(),
@@ -40,6 +43,9 @@ fn main() {
             }
             build_menu(app, address.clone(), data)?;
             open_window(app.handle(), address)?;
+            if !cfg!(debug_assertions) {
+                update::check(app.handle(), false);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -62,6 +68,7 @@ fn build_menu(app: &tauri::App, address: Url, data: std::path::PathBuf) -> tauri
     let file = SubmenuBuilder::new(app, "File")
         .text("browser", "Open in a web browser")
         .text("folder", "Show the data folder")
+        .text("update", "Check for updates…")
         .separator()
         .text("print", "Print…")
         .separator()
@@ -73,6 +80,7 @@ fn build_menu(app: &tauri::App, address: Url, data: std::path::PathBuf) -> tauri
     app.on_menu_event(move |app, event| match event.id().as_ref() {
         "browser" => drop(app.opener().open_url(address.as_str(), None::<&str>)),
         "folder" => drop(app.opener().open_path(data.to_string_lossy(), None::<&str>)),
+        "update" => update::check(app, true),
         "print" => {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.print();
