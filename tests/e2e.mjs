@@ -38,7 +38,7 @@ const shot = async (page, name) => {
 /** Prints to a file and returns the number of pages. */
 const pdf = async (page, name, options) => {
   await page.locator(".sheet-page").first().waitFor();
-  const file = await page.pdf({ path: `${SHOTS}/${name}.pdf`, format: "A4", ...options });
+  const file = await page.pdf({ path: `${SHOTS}/${name}.pdf`, format: "A4", preferCSSPageSize: true, ...options });
   return Math.max(...[...file.toString("latin1").matchAll(/\/Count (\d+)/g)].map((m) => Number(m[1])));
 };
 const step = async (name, fn) => {
@@ -271,14 +271,14 @@ try {
     await boss.getByRole("link", { name: "Exit" }).click();
   });
   await step("printing", async () => {
-    for (const what of ["judge-sheets", "standings", "winners", "team-sheets", "outstanding"]) {
+    for (const what of ["judge-sheets", "itinerary", "standings", "winners", "team-sheets", "outstanding"]) {
       await boss.goto(boss.url().replace(/\/(results|print).*$/, `/print/${what}`));
       await boss.locator(".sheet-page").first().waitFor();
       if (what !== "judge-sheets") continue;
       assert.equal(await boss.locator(".sheet-page").count(), 30);
     }
     await boss.goto(boss.url().replace(/print\/.*$/, "print/judge-sheets"));
-    assert.equal(await pdf(boss, "judge-sheets", { landscape: true }), 30);
+    assert.equal(await pdf(boss, "judge-sheets"), 30);
     await boss.goto(boss.url().replace(/print\/.*$/, "print/team-sheets"));
     assert.equal(await pdf(boss, "team-sheets"), 8);
   });

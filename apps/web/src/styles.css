@@ -512,18 +512,103 @@ a.team:hover, .team.link:hover { text-decoration: underline; }
 /* Paper: always black on white, whatever the screen is doing */
 .paper { background: #fff; color: #000; color-scheme: light; --ink: #000; --soft: #444; --line: #777; --surface: #fff; --raised: #fff; --row: auto; --t-title: 1.5rem; --t-small: .875rem; font-size: 1rem; }
 .paper .panel, .paper .table-wrap { border: 0; padding: 0; background: none; }
-.sheet-page { padding: 1.5rem; max-width: 60rem; margin: 0 auto 1.5rem; border: 1px solid #bbb; gap: 1rem; }
-@media screen { .paper > .sheet-page:first-child { margin-top: 1.5rem; } .paper:has(> .sheet-page) { padding: 1px 0; } }
-.sheet-page h1 { font-size: 1.5rem; }
-.sheet-page table { font-size: .85rem; line-height: 1.35; }
-.sheet-page th, .sheet-page td { border: 1px solid #777; padding: .25rem .4rem; background: none; color: #000; position: static; }
-.sheet-page tr:last-child > td { border-bottom: 1px solid #777; }
-.sheet-page thead th { font-size: inherit; }
-/* Tight enough for 48 tests and 5 trophies on one A4 page. */
-.sheet-page .compact { font-size: .75rem; line-height: 1.2; }
-.sheet-page .compact :is(th, td) { padding: .09rem .4rem; }
-.sheet-page .compact .detail td { border-top: 0; border-bottom: 0; padding: 0 .4rem 0 1.2rem; font-size: .78rem; }
-.sheet-page .blank td { height: 1.9rem; min-width: 1.9rem; }
+/*
+ * Printed sheets copy the reports of the old Access system: same places, sizes and lines, measured in
+ * points from its PDFs. On screen the margins of the paper are padding.
+ */
+.paper:has(> .sheet-page) { padding: 1px 0; overflow-x: auto; }
+.sheet-page { display: flex; flex-direction: column; width: 595.3pt; min-height: 841.9pt; margin: 1.5rem auto; padding: 28pt 32pt 12pt 36.5pt; border: 1px solid #bbb; font: 10pt/11.5pt Arial, "Liberation Sans", Helvetica, sans-serif; }
+.sheet-page.sheet-wide { width: 841.9pt; min-height: 595.3pt; padding: 18pt 30.5pt 12pt 27pt; }
+.sheet-page > * { flex: none; }
+.sheet-page header { padding-left: 20pt; text-align: center; }
+.sheet-wide header { padding-left: 0; }
+.sheet-page h1 { font: bold 16pt/20pt Arial, "Liberation Sans", Helvetica, sans-serif; letter-spacing: 0; }
+.sheet-title { position: relative; margin: 18pt 0 16pt; }
+.sheet-wide .sheet-title { margin-bottom: 10pt; }
+.sheet-title h2 { font: 14pt/18pt Arial, "Liberation Sans", Helvetica, sans-serif; letter-spacing: 0; text-decoration: underline; max-width: 270pt; margin: 0 auto; }
+.sheet-title p { position: absolute; top: 4.5pt; left: 397.5pt; white-space: nowrap; }
+.sheet-wide .sheet-title p { left: 618pt; }
+.sheet-title small { position: absolute; top: 4pt; left: -20pt; width: 125pt; font-size: 8pt; line-height: 9pt; text-align: left; color: #000; }
+.sheet-title b, .sheet-page dt { font-weight: bold; text-decoration: underline; }
+.sheet-title b { margin-right: 5pt; }
+.made-with { margin-top: auto; padding-top: 8pt; text-align: center; font-size: 7.5pt; line-height: 10pt; color: #a3a3a3; }
+
+.sheet-page table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 10pt; line-height: 11.5pt; font-variant-numeric: normal; }
+.sheet-page :is(th, td) { position: static; height: auto; padding: 0 2pt; border: solid #000; border-width: 0 .5pt; background: none; color: #000; font-size: inherit; line-height: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.sheet-page tr:last-child > td { border-bottom-width: 0; }
+.sheet-page tbody tr:hover td { background: none; }
+.sheet-page th { font-weight: bold; }
+.sheet-page thead :is(th, td) { border-width: .5pt; }
+.sheet-page table { border: .5pt solid #000; }
+.sheet-page .center { text-align: center; }
+.sheet-page .num { text-align: right; }
+
+.sheet-page .ranking { width: 409pt; margin-left: 57.5pt; }
+.ranking thead tr { height: 21pt; }
+.ranking tbody tr { height: 17pt; }
+.ranking :is(td, th):nth-child(3) { padding-left: 4.5pt; }
+.ranking :is(td, th):nth-child(4) { padding-right: 16pt; }
+.ranking td:nth-child(1) { padding-right: 21pt; }
+.ranking tbody th[colspan] { border-width: .5pt; padding-left: 4.5pt; }
+.ranking tbody:has(th) { break-inside: avoid; }
+
+.sheet-page .itinerary { width: 526pt; }
+.itinerary thead tr { height: 22pt; }
+.itinerary thead th { white-space: nowrap; }
+.itinerary tbody tr { height: 19.85pt; }
+.sheet-page .itinerary :is(th, td) { padding-inline: 3pt 1pt; }
+.sheet-page .itinerary .center { padding-inline: 0; }
+
+.sheet-page dl { display: flex; margin: 0; }
+.sheet-page dd { margin: 0; }
+.team-head { padding-top: 21pt; }
+.team-head dt { padding-right: 8.5pt; white-space: nowrap; }
+.team-head dd { flex: none; }
+.team-head dd:nth-of-type(1) { width: 68pt; }
+.team-head dd:nth-of-type(2) { width: 204pt; }
+.sheet-page .team-line { margin-top: 14pt; }
+.team-line dt { flex: none; width: 127pt; }
+.sheet-page .team-trophies { width: auto; }
+.team-trophies thead :is(th) { height: 26pt; vertical-align: top; text-align: center; padding-inline: 8pt; }
+.team-trophies thead th:first-child { text-align: left; padding-inline: 2pt; }
+.team-trophies thead th:last-child:not(:nth-child(2)) { padding-inline: 5pt; }
+.team-trophies tbody tr { height: 14.5pt; }
+.team-trophies tbody td:nth-child(2) { padding-right: 14pt; }
+.team-trophies tbody td:nth-child(3) { padding-right: 21pt; }
+.sheet-page :is(.team-tests, .team-total, .team-more) { width: 518pt; }
+.sheet-page .team-tests { margin-top: 12pt; }
+.team-tests thead tr, .team-more thead tr { height: 31pt; }
+.sheet-page :is(.team-tests, .team-more) thead th { padding: 3.5pt 1pt 0; vertical-align: top; text-align: center; font-size: 9.8pt; }
+.sheet-page :is(.team-tests, .team-more) thead th:is(:nth-child(2), :nth-child(6)) { text-align: left; }
+.team-tests tbody tr, .team-more tbody tr { height: 14.5pt; }
+.sheet-page .team-tests :is(td, th):nth-child(4) { border-right-width: 2pt; }
+.sheet-page .team-tests .center { padding-inline: 0; }
+.team-tests tbody .num { padding-right: 10pt; }
+.sheet-page .team-total { margin-top: -.5pt; }
+.team-total tr { height: 21pt; }
+.team-total .num { padding-right: 9pt; }
+.team-total td:nth-child(2) { padding-left: 4pt; }
+.sheet-page .team-total tr > * { border-bottom-width: .5pt; }
+.team-total .foot { height: 14pt; }
+.sheet-page .team-more { margin-top: 12pt; }
+.team-more tbody .num { padding-right: 10pt; }
+
+.mark-head thead tr { height: 21.5pt; }
+.mark-head tbody tr:first-child { height: 35pt; }
+.mark-head tbody tr:first-child td { vertical-align: top; padding-top: 3.5pt; }
+.mark-head tbody tr:nth-child(2) { height: 25pt; }
+.sheet-page .mark-head :is(th, td) { border-width: .5pt; }
+.sheet-page .mark-head .pre { white-space: pre-wrap; padding-block: 1.5pt; border-top-width: 1pt; }
+.sheet-page .mark-grid { break-inside: avoid; }
+.sheet-page .mark-grid ~ .mark-grid { margin-top: 6pt; }
+.sheet-page :is(.mark-head + .mark-grid, .mark-head + .mark-matches) { margin-top: -.5pt; }
+.sheet-page .mark-grid :is(th, td), .sheet-page .mark-matches :is(th, td) { border-width: .5pt; }
+.sheet-page .mark-grid td:not(.what) { text-align: center; padding: 0; }
+.mark-grid thead tr, .mark-grid .sum tr { height: 20.5pt; }
+.mark-grid tbody tr { height: 14pt; }
+.sheet-page .mark-grid .what { font-size: 7.5pt; line-height: 8.5pt; padding-block: 1.5pt; }
+.sheet-page .mark-grid .tight { font-size: 7pt; }
+.mark-matches :is(thead, tbody) tr { height: 20.5pt; }
 .badges { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; }
 .badge-card { border: 1px dashed #777; padding: 1rem; display: flex; gap: 1rem; align-items: center; break-inside: avoid; min-height: 55mm; }
 .badge-card h2 { font-size: 1.5rem; }
@@ -536,10 +621,16 @@ a.team:hover, .team.link:hover { text-decoration: underline; }
   body:has(.print-only) > :not(.print-only) { display: none !important; }
   .print-only { display: block; }
   @page { margin: 12mm; }
-  :root { background: #fff; color: #000; color-scheme: light; font-size: 11pt; }
+  /* The line at the bottom of every page. Where a browser cannot do this, .made-with ends the sheet. */
+  @page report { size: A4 portrait; margin: 28pt 32pt 34pt 36.5pt; @bottom-center { content: "generated with TrophyBase.org"; font: 7.5pt Arial, Helvetica, sans-serif; color: #a3a3a3; } }
+  @page report-wide { size: A4 landscape; margin: 18pt 30.5pt 28pt 27pt; @bottom-center { content: "generated with TrophyBase.org"; font: 7.5pt Arial, Helvetica, sans-serif; color: #a3a3a3; } }
+  :root { background: #fff; color: #000; color-scheme: light; font-size: 11pt; print-color-adjust: exact; }
   .no-print, .bar { display: none !important; }
   .page { padding: 0; max-width: none; }
-  .sheet-page { border: 0; padding: 0; margin: 0; max-width: none; break-after: page; }
+  .paper:has(> .sheet-page) { padding: 0; overflow: visible; }
+  .sheet-page, .sheet-page.sheet-wide { display: block; width: auto; min-height: 0; border: 0; padding: 0; margin: 0; break-after: page; }
+  .sheet-page { page: report; }
+  .sheet-page.sheet-wide { page: report-wide; }
   .sheet-page:last-child { break-after: auto; }
   tr { break-inside: avoid; }
 }

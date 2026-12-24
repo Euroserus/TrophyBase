@@ -6,6 +6,7 @@ import { hub, serverInfo, type HubHealth } from "../lib/api.ts";
 import { forgetSession, savedSessions, unsentCount, type SavedSession } from "../lib/db.ts";
 import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
+import { Support } from "../lib/support.tsx";
 import { Button, Confirm, Empty, Input, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
 
@@ -106,6 +107,9 @@ export function StartPage() {
           </section>
         ) : null}
         {sessions && !sessions.length && !server ? <Empty title="No connection">Connect to the internet or the venue Wi-Fi to sign in for the first time.</Empty> : null}
+        <p className="small soft">
+          <Support />
+        </p>
       </main>
     </>
   );

@@ -4,6 +4,7 @@ import { TEMPLATES } from "@trophybase/templates";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { plural } from "../lib/format.ts";
+import { Support } from "../lib/support.tsx";
 import { Button, Input } from "../ui.tsx";
 
 const GITHUB = "https://github.com/Euroserus/TrophyBase";
@@ -638,6 +639,8 @@ function Footer() {
       <div className="lp-in">
         <p>
           <strong>TrophyBase</strong>
+          <br />
+          <Support />
           <br />
           An independent open-source project. It is not run or endorsed by any Scout organisation.
         </p>

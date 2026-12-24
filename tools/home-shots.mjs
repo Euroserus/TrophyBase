@@ -49,6 +49,7 @@ try {
   /* The competition */
   const code = newCode().slice(0, 6);
   const created = await call(base, "/api/comps", {
+    headers: { "x-trophybase": "1" },
     body: {
       name: COMP,
       code,
@@ -235,7 +236,7 @@ try {
   await page.addStyleTag({ content: ".bar, .no-print { display: none !important }" });
   await page.evaluate(() => document.querySelector(".sheet-page").scrollIntoView());
   const paper = await page.locator(".sheet-page").first().boundingBox();
-  await shot(page, "team-sheet", 800, { themes: ["light"], clip: { x: paper.x, y: Math.max(0, paper.y), width: 860, height: 770 } });
+  await shot(page, "team-sheet", 800, { themes: ["light"], clip: { x: paper.x, y: Math.max(0, paper.y), width: 794, height: 711 } });
 
   console.log(`  ${(total / 1024).toFixed(0)} KB in all`);
 } finally {

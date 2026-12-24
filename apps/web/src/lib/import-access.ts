@@ -33,7 +33,7 @@ export function fromAccess(x: AccessExport): { name: string; docs: NewDoc[]; mar
   } satisfies CompSettings);
 
   const sections = new Map<string, string>();
-  const tests = [...x.tests].sort((a, b) => Number(a.TestID) - Number(b.TestID));
+  const tests = [...x.tests].sort((a, b) => a.TestID.localeCompare(b.TestID, "en", { numeric: true }));
   tests.forEach((t, i) => {
     const m = /^(.*?[A-Za-z.])\s*\d+\s*[-–:]\s*(.+)$/.exec(t.TestDescription);
     const group = m ? m[1]!.trim() : "Other";
