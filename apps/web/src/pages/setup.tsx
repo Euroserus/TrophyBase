@@ -161,11 +161,11 @@ function Names({ title, hint, entity, items, extra, extraLabel }: { title: strin
       {items.map((item, i) => (
         <div key={item.id} className="row">
           <div className="grow">
-            <Input aria-label="Name" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && save(item.id, { ...strip(item), name: e.target.value.trim() })} />
+            <Input aria-label="Name" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && void client.update(entity, item.id, { name: e.target.value.trim() }, strip(item)).catch(() => {})} />
           </div>
           {extra ? (
             <div className="grow">
-              <Input aria-label={extraLabel} placeholder={extraLabel} defaultValue={(item as Division)[extra] ?? ""} onBlur={(e) => e.target.value !== ((item as Division)[extra] ?? "") && save(item.id, { ...strip(item), [extra]: e.target.value })} />
+              <Input aria-label={extraLabel} placeholder={extraLabel} defaultValue={(item as Division)[extra] ?? ""} onBlur={(e) => e.target.value !== ((item as Division)[extra] ?? "") && void client.update(entity, item.id, { [extra]: e.target.value }, strip(item)).catch(() => {})} />
             </div>
           ) : null}
           <Button kind="quiet" aria-label={`Move ${item.name} up`} disabled={i === 0} onClick={() => swap(i, i - 1)}>

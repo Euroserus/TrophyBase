@@ -244,11 +244,14 @@ try {
     await pc.getByLabel("Number of pools").fill("2");
     await shot(pc, "13-draw");
     await pc.getByRole("button", { name: "Create 6 matches" }).click();
+    await pc.getByRole("dialog").waitFor({ state: "detached" });
     await pc.getByText("6 matches to play").waitFor();
     for (let i = 0; i < 6; i++) await pc.locator(".fixture").nth(i).locator(".side").first().click();
     await pc.getByText("All played").waitFor();
     await pc.getByRole("button", { name: "Change the draw" }).click();
     await pc.getByRole("button", { name: "Start with semi-finals" }).click();
+    // The window closes once the matches are stored. Nobody can type behind it, but a script can.
+    await pc.getByRole("dialog").waitFor({ state: "detached" });
     await pc.getByText("2 matches to play").waitFor();
     for (const m of await pc.locator("section", { has: pc.getByRole("heading", { name: "Semi-finals" }) }).locator(".fixture").all()) {
       await m.getByLabel(/^Score/).first().fill("21");
@@ -257,6 +260,7 @@ try {
     await pc.getByText("All played").waitFor();
     await pc.getByRole("button", { name: "Change the draw" }).click();
     await pc.getByRole("button", { name: "Send the winners to the final" }).click();
+    await pc.getByRole("dialog").waitFor({ state: "detached" });
     await pc.getByText("2 matches to play").waitFor();
     for (const name of ["Third place", "Final"]) {
       await pc.locator("section", { has: pc.getByRole("heading", { name, exact: true }) }).locator(".side").first().click();

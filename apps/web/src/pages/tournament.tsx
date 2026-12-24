@@ -92,8 +92,8 @@ function FixtureRow({ activity, match: m, teams, blocked }: { activity: WithId<A
   const [more, setMore] = useState(false);
   const result = matchResult(m);
   const save = (change: Partial<Match>) => {
-    const { id, ...data } = m;
-    void client.put("match", `${activity.id}/${id}`, { ...data, ...change }).catch(() => {});
+    const { id, ...drawn } = m;
+    void client.update("match", `${activity.id}/${id}`, change, drawn).catch(() => {});
   };
   const side = (s: "a" | "b") => {
     const team = teams.get(m[s] ?? "");

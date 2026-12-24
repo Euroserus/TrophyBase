@@ -143,6 +143,11 @@ export class CompClient {
     return this.putAll([{ entity, key, data, resolve }]);
   }
 
+  /** Change some fields and keep the rest as they are now, not as a screen last drew them. */
+  update<E extends Entity>(entity: E, key: string, change: Partial<EntityData[E]>, initial: EntityData[E]): Promise<void> {
+    return this.put(entity, key, { ...(this.doc(entity, key)?.data ?? initial), ...change });
+  }
+
   async putAll(changes: Change[]): Promise<void> {
     const saved = changes.map((c): SavedEvent => {
       const id = docId(c.entity, c.key);

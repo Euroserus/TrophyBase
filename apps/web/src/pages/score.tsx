@@ -253,7 +253,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
   const blanks = cellsFor(activity.scoring).filter((c) => !cells?.get(c)?.has(judge) && !(judge === "" && cells?.get(c)?.size)).length;
   const optional = activity.scoring.kind === "measure"; // spare attempts are allowed
   const typedTotal = typeof sheet.total === "number";
-  const save = (change: Partial<Sheet>) => void client.put("sheet", key, { ...sheet, ...change }).catch(() => {});
+  const save = (change: Partial<Sheet>) => void client.update("sheet", key, change, { status: "open" }).catch(() => {});
 
   const handIn = () => {
     save({ status: "done" });
@@ -610,7 +610,7 @@ function TableEntry({ activity, result, blocked }: { activity: WithId<Activity>;
               const key = sheetKey(activity.id, t.id);
               const row = result.rows.get(t.id)!;
               const sheet: Sheet = state.sheets.get(key) ?? { status: "open" };
-              const save = (change: Partial<Sheet>) => void client.put("sheet", key, { ...sheet, ...change }).catch(() => {});
+              const save = (change: Partial<Sheet>) => void client.update("sheet", key, change, { status: "open" }).catch(() => {});
               return (
                 <tr key={t.id}>
                   <td className="nowrap">
