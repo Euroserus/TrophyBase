@@ -154,6 +154,18 @@ const refused = (r: Reply, status: number, code: string) => {
   assert.ok(r.body.message.length > 10);
 };
 
+test("the download links lead to the newest installer, and only to our own releases", async () => {
+  const get = (computer: string) => fetch(`${cloud.base}/api/download/${computer}`, { redirect: "manual" });
+  const windows = await get("windows");
+  assert.equal(windows.status, 302);
+  assert.equal(windows.headers.get("location"), `${RELEASE}/TrophyBase_9.1.0_x64-setup.exe`);
+  // This release has no Mac app, so the page with all releases is the best answer.
+  assert.equal((await get("mac")).headers.get("location"), "https://github.com/Euroserus/TrophyBase/releases/latest");
+  await get("windows");
+  assert.equal(gitHubAsked, 1);
+  assert.equal((await get("toaster")).status, 404);
+});
+
 test("a server that nobody has set up refuses everybody", async () => {
   const b = new Browser();
   const base = bare.base;
@@ -1074,16 +1086,4 @@ test("the scoring PC", { timeout: 180_000 }, async (t) => {
     assert.match(r.body.message, /Cannot reach/);
     await onHub.sync();
   });
-});
-
-test("the download links lead to the newest installer, and only to our own releases", async () => {
-  const get = (computer: string) => fetch(`${cloud.base}/api/download/${computer}`, { redirect: "manual" });
-  const windows = await get("windows");
-  assert.equal(windows.status, 302);
-  assert.equal(windows.headers.get("location"), `${RELEASE}/TrophyBase_9.1.0_x64-setup.exe`);
-  // This release has no Mac app, so the page with all releases is the best answer.
-  assert.equal((await get("mac")).headers.get("location"), "https://github.com/Euroserus/TrophyBase/releases/latest");
-  await get("windows");
-  assert.equal(gitHubAsked, 1);
-  assert.equal((await get("toaster")).status, 404);
 });
