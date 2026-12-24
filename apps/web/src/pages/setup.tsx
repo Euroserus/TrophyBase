@@ -11,13 +11,14 @@ import {
   type Section,
   type Team,
   type Template,
+  type TemplateCard,
   type Trophy,
   type TrophySource,
   type WithId,
 } from "@trophybase/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
-import { describeScoring, download, num, plural } from "../lib/format.ts";
+import { ago, describeScoring, download, num, plural } from "../lib/format.ts";
 import { useClient, useComp, useTask } from "../lib/hooks.ts";
 import { Button, Check, Confirm, Dialog, Empty, Field, Input, Notice, NumberInput, Problem, Select, TeamNumber, Textarea } from "../ui.tsx";
 import { ActivityEditor } from "./activity-editor.tsx";
@@ -688,8 +689,10 @@ function ShareTemplate() {
   const [name, setName] = useState(state.settings.name.replace(/\s*\b20\d\d\b\s*/, " ").trim());
   const [summary, setSummary] = useState("");
   const [author, setAuthor] = useState("");
-  const [done, setDone] = useState(false);
+  const [mine, setMine] = useState<TemplateCard[]>([]);
   const task = useTask();
+  const load = () => client.call<TemplateCard[]>("templates").then(setMine, () => {});
+  useEffect(() => void load(), []);
 
   const make = (): Template => {
     const lists: Record<string, { id: Id }[]> = { division: state.divisions, section: state.sections, activity: state.activities, trophy: state.trophies };
@@ -727,13 +730,30 @@ function ShareTemplate() {
         <Button disabled={!name.trim()} onClick={() => download(`${name.trim()}.template.json`, JSON.stringify(make(), null, 1))}>
           Save as a file
         </Button>
-        <Button kind="main" disabled={!name.trim() || task.busy} onClick={() => void task.run(() => client.call("templates", make())).then((ok) => ok && setDone(true))}>
+        <Button kind="main" disabled={!name.trim() || task.busy} onClick={() => void task.run(() => client.call("templates", make())).then((ok) => void (ok && load()))}>
           Publish for everyone
         </Button>
       </div>
       <p className="small soft">Published templates are visible to anyone who starts a competition on this server. Check the instructions for answers you do not want competitors to see.</p>
       <Problem>{task.error === "Nothing here." ? "Templates are published from the cloud. Save a file here and open it there instead." : task.error}</Problem>
-      {done ? <Notice kind="good">Published. It now appears under New competition.</Notice> : null}
+      {mine.length ? (
+        <>
+          <h3>Published from this competition</h3>
+          <ul className="list">
+            {mine.map((t) => (
+              <li key={t.id} className="item" style={{ cursor: "default" }}>
+                <span className="item-main">
+                  <strong>{t.name}</strong>
+                  <span>Published {ago(t.publishedAt)}, offered to everyone under New competition</span>
+                </span>
+                <Button className="btn-small" disabled={task.busy} onClick={() => void task.run(() => client.call(`templates/${t.id}`, undefined, "DELETE")).then(load)}>
+                  Take down
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }

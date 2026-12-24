@@ -33,7 +33,7 @@ function build(p: Plan): Template {
       ...outline.activities.map((a) => ({
         entity: "activity" as const,
         key: a.id,
-        data: { ...strip(a), ...p.adjust?.[a.number] },
+        data: { ...strip(a), order: Number(a.number), ...p.adjust?.[a.number] },
       })),
       ...p.trophies.map((t, i) => ({
         entity: "trophy" as const,

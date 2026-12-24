@@ -37,12 +37,20 @@ export class Registry extends DurableObject<Env> {
       .map((r) => JSON.parse(r.card as string) as TemplateCard);
   }
 
+  publishedBy(comp: string): TemplateCard[] {
+    return this.ctx.storage.sql
+      .exec(`SELECT card FROM templates WHERE comp = ? ORDER BY published DESC`, comp)
+      .toArray()
+      .map((r) => JSON.parse(r.card as string) as TemplateCard);
+  }
+
   template(id: string): Template | null {
     const row = this.ctx.storage.sql.exec(`SELECT body FROM templates WHERE id = ?`, id).toArray()[0];
     return row ? (JSON.parse(row.body as string) as Template) : null;
   }
 
-  publish(comp: string, t: Template): string {
+  /** Null when the template is too large to keep. */
+  publish(comp: string, t: Template): string | null {
     const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
     // Teams, people and marks can never be published by accident: only these kinds of document are kept.
     const docs = (Array.isArray(t?.docs) ? t.docs : [])
@@ -59,7 +67,7 @@ export class Registry extends DurableObject<Env> {
       docs,
     };
     const body = JSON.stringify(clean);
-    if (body.length > MAX_TEMPLATE) throw new Error("template too large");
+    if (body.length > MAX_TEMPLATE) return null;
     const { docs: _, ...card } = clean;
     const publishedAt = Date.now();
     this.ctx.storage.sql.exec(

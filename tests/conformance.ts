@@ -363,3 +363,29 @@ test("published results are public, everything else is not", async () => {
   assert.equal((await call(base, "/api/public/NOSUCH")).status, 404);
   assert.equal((await call<Session>(base, "/api/nothing")).status, 404);
 });
+
+test("the public template gallery", { skip: process.env.KIND === "hub" ? "templates are published from the cloud" : false }, async () => {
+  const owner = await newComp(base);
+  const judge = await addMember(owner, "jen", "judge", ["*"]);
+  const template = {
+    name: "Shared",
+    summary: "For testing",
+    docs: [
+      { entity: "activity", key: "a1", data: { name: "Frame" } },
+      { entity: "team", key: "t1", data: { name: "Private" } },
+      { entity: "score", key: "a1/t1/c1", data: { v: 1 } },
+      { entity: "member", key: "m", data: { name: "Private" } },
+    ],
+  };
+  assert.equal((await judge.api("templates", template)).status, 403);
+  const { status, body } = await owner.api("templates", template);
+  assert.equal(status, 201);
+  assert.ok((await call<any[]>(base, "/api/templates")).body.some((t) => t.id === body.id));
+  const shared = (await call(base, `/api/templates/${body.id}`)).body;
+  assert.deepEqual(shared.docs.map((d: any) => d.entity), ["activity"]);
+  const withdraw = (d: Device) => call(base, `/api/c/${d.session.compId}/templates/${body.id}`, { token: d.session.token, method: "DELETE" });
+  await withdraw(await newComp(base)); // somebody else's competition
+  assert.equal((await call(base, `/api/templates/${body.id}`)).status, 200);
+  await withdraw(owner);
+  assert.equal((await call(base, `/api/templates/${body.id}`)).status, 404);
+});

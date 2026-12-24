@@ -3,4 +3,13 @@ name = "trophybase-desktop"
 version.workspace = true
 edition.workspace = true
 
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
 [dependencies]
+keepawake = "0.5"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+trophybase-hub = { path = "../../crates/hub" }

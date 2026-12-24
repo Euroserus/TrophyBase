@@ -69,7 +69,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .page-narrow { max-width: 34rem; }
 .page-wide { max-width: none; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
-.panel > h2, .panel > h3 { margin-bottom: .75rem; }
 
 /* Controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 44px; padding: .45rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-weight: 600; cursor: pointer; text-decoration: none; }
@@ -118,7 +117,9 @@ textarea.input { min-height: 6rem; resize: vertical; }
 .dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding: .75rem 1.1rem; border-top: 1px solid var(--line); }
 
 /* Team number boards */
-.board { display: inline-flex; align-items: center; justify-content: center; min-width: 2.1rem; height: 1.8rem; padding: 0 .35rem; background: #fff; color: #000; border: 2px solid #000; font: 700 1.2rem/1 var(--cond); font-variant-numeric: tabular-nums; flex: none; }
+.board { display: inline-flex; align-items: center; justify-content: center; min-width: 2.1rem; height: 1.8rem; padding: 0 .35rem; background: #fff; color: #000; border: 2px solid #000; font: 700 1.2rem/1 var(--cond); font-variant-numeric: tabular-nums; flex: none; text-decoration: none; }
+.link .board + span { text-decoration: underline; }
+.link:has(.board) { text-decoration: none; }
 .board-big { min-width: 3.6rem; height: 3.2rem; font-size: 2.4rem; }
 
 .tag { display: inline-block; padding: .1rem .5rem; border-radius: 3px; background: var(--raised); border: 1px solid var(--line); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
@@ -188,6 +189,7 @@ thead th { font-size: .875rem; color: var(--soft); font-weight: 600; background:
 th.num { text-align: right; }
 td .item-main > strong { font-weight: 600; }
 .place { font: 700 1.35rem/1 var(--cond); font-variant-numeric: tabular-nums; }
+.podium .place, td.place { width: 4.5rem; }
 .total-cell { font: 700 1.25rem/1 var(--cond); }
 tr.podium td { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 
@@ -236,7 +238,7 @@ tr.podium td { background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 .card:hover { border-color: var(--soft); }
 .card[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -1px; }
 .card strong { font: 600 1.35rem/1.1 var(--cond); }
-.code-input { font: 700 2rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; text-align: center; min-height: 64px; }
+.code-input { max-width: 22rem; font: 700 2rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; text-align: center; min-height: 64px; }
 .qr { background: #fff; }
 .qr svg { display: block; width: 100%; height: 100%; }
 
@@ -260,6 +262,11 @@ tr.podium td { background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 .sheet-page h1 { font-size: 1.5rem; }
 .sheet-page table { font-size: .85rem; }
 .sheet-page th, .sheet-page td { border: 1px solid #777; padding: .25rem .4rem; background: none; color: #000; position: static; }
+.sheet-page tr:last-child > td { border-bottom: 1px solid #777; }
+/* Tight enough for 48 tests and 5 trophies on one A4 page. */
+.sheet-page .compact { font-size: .75rem; line-height: 1.2; }
+.sheet-page .compact :is(th, td) { padding: .09rem .4rem; }
+.sheet-page .compact .detail td { border-top: 0; border-bottom: 0; padding: 0 .4rem 0 1.2rem; font-size: .78rem; }
 .sheet-page .blank td { height: 1.9rem; min-width: 1.9rem; }
 .badges { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; }
 .badge-card { border: 1px dashed #777; padding: 1rem; display: flex; gap: 1rem; align-items: center; break-inside: avoid; min-height: 55mm; }

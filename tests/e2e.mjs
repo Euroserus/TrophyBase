@@ -26,7 +26,16 @@ const watch = (page, name) => {
   page.setDefaultTimeout(15_000);
   return page;
 };
-const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const shot = async (page, name) => {
+  await page.evaluate(() => scrollTo(0, 0)); // or the sticky header lands in the middle
+  await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+};
+/** Prints to a file and returns the number of pages. */
+const pdf = async (page, name, options) => {
+  await page.locator(".sheet-page").first().waitFor();
+  const file = await page.pdf({ path: `${SHOTS}/${name}.pdf`, format: "A4", ...options });
+  return Math.max(...[...file.toString("latin1").matchAll(/\/Count (\d+)/g)].map((m) => Number(m[1])));
+};
 const step = async (name, fn) => {
   const start = Date.now();
   await fn();
@@ -187,7 +196,9 @@ try {
     await shot(guest.page, "11-public");
     await guest.context.close();
     await boss.getByRole("link", { name: "Prize-giving" }).click();
+    await boss.getByRole("link", { name: "Exit" }).waitFor();
     for (let i = 0; i < 30 && !(await boss.getByText("Winner").isVisible()); i++) await boss.keyboard.press("Space");
+    await boss.getByText("Winner").waitFor();
     await boss.waitForTimeout(600);
     await shot(boss, "12-stage");
     await boss.getByRole("link", { name: "Exit" }).click();
@@ -200,9 +211,9 @@ try {
       assert.equal(await boss.locator(".sheet-page").count(), 30);
     }
     await boss.goto(boss.url().replace(/print\/.*$/, "print/judge-sheets"));
-    await boss.pdf({ path: `${SHOTS}/judge-sheets.pdf`, format: "A4", landscape: true });
+    assert.equal(await pdf(boss, "judge-sheets", { landscape: true }), 30);
     await boss.goto(boss.url().replace(/print\/.*$/, "print/team-sheets"));
-    await boss.pdf({ path: `${SHOTS}/team-sheets.pdf`, format: "A4" });
+    assert.equal(await pdf(boss, "team-sheets"), 8);
   });
   await step("exports", async () => {
     await boss.goto(boss.url().replace(/print\/.*$/, "results"));

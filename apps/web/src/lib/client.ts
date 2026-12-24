@@ -71,6 +71,7 @@ export class CompClient {
   private state: CompState | null = null;
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private due = 0;
   private failures = 0;
   private syncing = false;
   private again = false;
@@ -253,10 +254,17 @@ export class CompClient {
 
   // Sending and fetching
 
+  /** Sync within `ms`. Never puts off one that is due sooner, or steady marking would hold it back. */
   private schedule(ms: number): void {
     if (this.closed) return;
+    const due = Date.now() + ms;
+    if (this.timer !== undefined && this.due <= due) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.sync(), ms);
+    this.due = due;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.sync();
+    }, ms);
   }
 
   syncNow(): Promise<void> {
@@ -271,6 +279,8 @@ export class CompClient {
     }
     this.syncing = true;
     this.again = false;
+    clearTimeout(this.timer);
+    this.timer = undefined;
     try {
       let more = true;
       while (more && !this.closed) {
@@ -445,8 +455,8 @@ export class CompClient {
     this.changed();
   }
 
-  call<T>(action: string, body?: unknown): Promise<T> {
-    return api<T>(`/api/c/${this.session.compId}/${action}`, { token: this.session.token, body });
+  call<T>(action: string, body?: unknown, method?: string): Promise<T> {
+    return api<T>(`/api/c/${this.session.compId}/${action}`, { token: this.session.token, body, method });
   }
 }
 

@@ -102,14 +102,19 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
 
   if (path[0] === "c" && path[1] && COMP_ID.test(path[1]) && path[2]) {
     const id = path[1];
-    if (path[2] === "templates" && (post || request.method === "DELETE")) {
+    if (path[2] === "templates") {
       const role = await competition(env, id).roleOf(request.headers.get("authorization") ?? "");
       if (role !== "owner" && role !== "admin") throw new HttpError(403, "not-allowed", "Your role does not allow this.");
-      if (!post) {
+      if (request.method === "DELETE") {
         await registry(env).withdraw(String(path[3]), id);
         return json({ ok: true });
       }
-      return json({ id: await registry(env).publish(id, await readBody<Template>(request)) }, 201);
+      if (post) {
+        const published = await registry(env).publish(id, await readBody<Template>(request));
+        if (!published) throw new HttpError(413, "too-big", "This template is too large to publish.");
+        return json({ id: published }, 201);
+      }
+      return json((await registry(env).publishedBy(id)) satisfies TemplateCard[]);
     }
     return competition(env, id).fetch(new Request(`https://comp/${path[2]}${url.search}`, request));
   }

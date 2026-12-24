@@ -1,4 +1,4 @@
-import { cellsFor, formatPoints, sheetKey, takesPart, type Activity, type CompState, type Results, type WithId } from "@trophybase/core";
+import { cellsFor, criterionPoints, formatPoints, sheetKey, takesPart, type Activity, type CompState, type Results, type WithId } from "@trophybase/core";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, Route, Switch } from "wouter";
 import { dateRange, num, ordinal, plural } from "../lib/format.ts";
@@ -47,6 +47,7 @@ function Preview({ what }: { what: string }) {
   const access = useAccess();
   const [filter, setFilter] = useState("");
   const [places, setPlaces] = useState(true);
+  const [detail, setDetail] = useState(false);
   const doc = DOCUMENTS.find((d) => d[0] === what);
   if (!doc) return null;
   const activities = state.activities.filter((a) => a.status !== "draft");
@@ -63,7 +64,7 @@ function Preview({ what }: { what: string }) {
     pages = [<Winners key="w" state={state} results={results} />];
   } else if (what === "team-sheets") {
     options = teams.map((t) => [t.id, `${t.number}. ${t.name}`]);
-    pages = teams.filter((t) => !filter || t.id === filter).map((t) => <TeamSheet key={t.id} state={state} results={results} teamId={t.id} places={places} />);
+    pages = teams.filter((t) => !filter || t.id === filter).map((t) => <TeamSheet key={t.id} state={state} results={results} teamId={t.id} places={places} detail={detail} />);
   } else {
     pages = [<Outstanding key="o" state={state} results={results} />];
   }
@@ -91,7 +92,12 @@ function Preview({ what }: { what: string }) {
             </Button>
           </div>
         </div>
-        {what === "team-sheets" && access.at("scorer") ? <Check label="Show places" checked={places} onChange={setPlaces} /> : null}
+        {what === "team-sheets" && access.at("scorer") ? (
+          <div className="row" style={{ gap: "1.25rem" }}>
+            <Check label="Show places" checked={places} onChange={setPlaces} />
+            <Check label="Show every criterion" checked={detail} onChange={setDetail} />
+          </div>
+        ) : null}
         {!pages.length ? <Empty title="Nothing to print yet" /> : null}
       </div>
       <div className="paper">{pages}</div>
@@ -114,7 +120,7 @@ function Page({ state, title, children }: { state: CompState; title: string; chi
 }
 
 /** More columns than this do not fit on a page, so the table starts again below. */
-const ACROSS = 16;
+const ACROSS = 20;
 
 function JudgeSheet({ state, activity: a }: { state: CompState; activity: WithId<Activity> }) {
   const teams = state.teams.filter((t) => t.status !== "withdrawn" && takesPart(a, t));
@@ -288,7 +294,7 @@ function Winners({ state, results }: { state: CompState; results: Results }) {
   );
 }
 
-function TeamSheet({ state, results, teamId, places }: { state: CompState; results: Results; teamId: string; places: boolean }) {
+function TeamSheet({ state, results, teamId, places, detail }: { state: CompState; results: Results; teamId: string; places: boolean; detail: boolean }) {
   const team = state.teams.find((t) => t.id === teamId)!;
   const trophies = results.trophies.flatMap((t) => {
     const r = t.rows.find((x) => x.teamId === teamId);
@@ -301,7 +307,7 @@ function TeamSheet({ state, results, teamId, places }: { state: CompState; resul
   });
   return (
     <Page state={state} title={`${team.number}. ${team.name}`}>
-      <table>
+      <table className="compact">
         <thead>
           <tr>
             <th>Trophy</th>
@@ -318,14 +324,14 @@ function TeamSheet({ state, results, teamId, places }: { state: CompState; resul
               <td className="num">{num(t.max)}</td>
               {places ? (
                 <td className="num">
-                  {ordinal(r.place)} of {t.rows.length}
+                  {r.total > 0 || !r.missing.length ? `${ordinal(r.place)} of ${t.rows.length}` : "–"}
                 </td>
               ) : null}
             </tr>
           ))}
         </tbody>
       </table>
-      <table>
+      <table className="compact">
         <thead>
           <tr>
             <th>No.</th>
@@ -337,18 +343,41 @@ function TeamSheet({ state, results, teamId, places }: { state: CompState; resul
         </thead>
         <tbody>
           {rows.map(({ a, r, worth, comment }) => (
-            <tr key={a.id}>
+            <Fragment key={a.id}>
+            <tr>
               <td>{a.number}</td>
               <td>{a.name}</td>
               <td className="num">{r.progress === "none" ? "–" : r.progress === "excused" ? "Excused" : num(r.points)}</td>
               <td className="num">{num(worth)}</td>
               <td>{comment}</td>
             </tr>
+            {detail ? marksFor(state, a, teamId).map((m) => (
+              <tr key={m.name} className="detail">
+                <td />
+                <td>{m.name}</td>
+                <td className="num">{m.points}</td>
+                <td className="num">{m.max}</td>
+                <td />
+              </tr>
+            )) : null}
+            </Fragment>
           ))}
         </tbody>
       </table>
     </Page>
   );
+}
+
+/** Separate marks, when they were captured and not just a total. */
+function marksFor(state: CompState, a: WithId<Activity>, teamId: string): { name: string; points: string; max: string }[] {
+  const key = sheetKey(a.id, teamId);
+  const cells = state.scores.get(key);
+  if (a.scoring.kind !== "criteria" || !cells || state.sheets.get(key)?.total != null) return [];
+  return a.scoring.criteria.map((c) => {
+    const given = [...(cells.get(c.id)?.values() ?? [])];
+    const points = given.reduce((n, v) => n + criterionPoints(c, v), 0) / (given.length || 1);
+    return { name: c.name, points: given.length ? num(points) : "–", max: num(c.max) };
+  });
 }
 
 function Outstanding({ state, results }: { state: CompState; results: Results }) {

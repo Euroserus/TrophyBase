@@ -22,7 +22,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^24.0.0",
-    "fake-indexeddb": "^6.2.9",
     "fast-check": "^5.0.1",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",

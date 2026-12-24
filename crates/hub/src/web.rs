@@ -1,15 +1,20 @@
 //! The app itself, built into the program so that nothing has to be downloaded at the venue.
 
+use std::net::SocketAddr;
+
 use axum::body::Body;
-use axum::http::{header, StatusCode, Uri};
+use axum::extract::ConnectInfo;
+use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::Response;
 use rust_embed::RustEmbed;
+
+use crate::local::is_local;
 
 #[derive(RustEmbed)]
 #[folder = "../../apps/web/dist"]
 struct App;
 
-pub async fn serve(uri: Uri) -> Response {
+pub async fn serve(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let (name, file) = match App::get(path) {
         Some(f) if !path.is_empty() => (path, f),
@@ -25,7 +30,15 @@ pub async fn serve(uri: Uri) -> Response {
         },
     };
     // Files under assets/ have a hash in their name, so they never change.
-    let cache = if name.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
+    let cache = if name.starts_with("assets/") {
+        "public, max-age=31536000, immutable"
+    } else if is_local(&peer, &headers) {
+        "no-cache"
+    } else {
+        // Browsers only keep a true offline copy of https sites. This is the next best thing for a
+        // phone on the venue Wi-Fi that wanders out of range and reopens the page.
+        "private, max-age=43200"
+    };
     Response::builder()
         .header(header::CONTENT_TYPE, mime_guess::from_path(name).first_or_octet_stream().as_ref())
         .header(header::CACHE_CONTROL, cache)

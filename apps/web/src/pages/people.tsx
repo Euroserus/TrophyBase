@@ -17,15 +17,16 @@ const assignment = (state: CompState, m: Member): string => {
 
 interface Badge {
   member: WithId<Member>;
-  link: string;
+  secret: string;
 }
 
-/** Badges made on the scoring PC must point at an address phones can reach, not at localhost. */
-async function publicOrigin(): Promise<string> {
+/** Badges made on the scoring PC must open an address phones can reach, not localhost. The cloud comes first. */
+async function phoneAddresses(compId: Id): Promise<string[]> {
   const server = await serverInfo().catch(() => null);
-  if (!server?.local) return location.origin;
+  if (!server?.local) return [location.origin];
   const info = await hub("info");
-  return info.addresses[0] ?? location.origin;
+  const cloud = info.comps.find((c) => c.id === compId)?.cloud;
+  return [...(cloud ? [cloud.url] : []), ...info.addresses];
 }
 
 export function PeoplePage() {
@@ -34,6 +35,7 @@ export function PeoplePage() {
   const access = useAccess();
   const [editing, setEditing] = useState<WithId<Member> | "new" | null>(null);
   const [badges, setBadges] = useState<Badge[]>([]);
+  const [addresses, setAddresses] = useState<string[]>([]);
   const [several, setSeveral] = useState(false);
   const [chosen, setChosen] = useState<Set<Id> | null>(null);
   const task = useTask();
@@ -42,11 +44,13 @@ export function PeoplePage() {
   const manageable = manageableRoles(access.me.role);
   const makeBadges = (list: WithId<Member>[]) =>
     task.run(async () => {
-      const origin = await publicOrigin();
+      const reachable = await phoneAddresses(client.session.compId);
+      if (!reachable.length) throw new Error("Connect this PC to a network first, so that the badges have an address to open.");
+      setAddresses(reachable);
       const made: Badge[] = [];
       for (const m of list) {
         const r = await client.call<MemberResponse>("members", { ...m, badge: true });
-        made.push({ member: m, link: badgeLink(origin, client.session.code, m.id, r.badgeSecret!) });
+        made.push({ member: m, secret: r.badgeSecret! });
       }
       setBadges(made);
       setChosen(null);
@@ -121,7 +125,7 @@ export function PeoplePage() {
       ) : null}
       {editing ? <PersonDialog person={editing === "new" ? null : editing} onClose={() => setEditing(null)} onBadge={(m) => (setEditing(null), void makeBadges([m]))} /> : null}
       {several ? <SeveralDialog onClose={() => setSeveral(false)} /> : null}
-      {badges.length ? <BadgesDialog badges={badges} onClose={() => setBadges([])} /> : null}
+      {badges.length ? <BadgesDialog badges={badges} addresses={addresses} onClose={() => setBadges([])} /> : null}
     </main>
   );
 }
@@ -268,13 +272,15 @@ function SeveralDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function BadgesDialog({ badges, onClose }: { badges: Badge[]; onClose: () => void }) {
+function BadgesDialog({ badges, addresses, onClose }: { badges: Badge[]; addresses: string[]; onClose: () => void }) {
   const state = useComp();
+  const { code } = useClient().session;
+  const [origin, setOrigin] = useState(addresses[0]!);
   const cards = (
     <div className="badges">
       {badges.map((b) => (
         <div key={b.member.id} className="badge-card">
-          <Qr text={b.link} size={150} />
+          <Qr text={badgeLink(origin, code, b.member.id, b.secret)} size={150} />
           <div>
             <h2>{b.member.name}</h2>
             <p>{ROLE_LABELS[b.member.role].name}</p>
@@ -285,7 +291,6 @@ function BadgesDialog({ badges, onClose }: { badges: Badge[]; onClose: () => voi
       ))}
     </div>
   );
-  const origin = new URL(badges[0]!.link).host;
   return (
     <>
       <Dialog
@@ -299,7 +304,20 @@ function BadgesDialog({ badges, onClose }: { badges: Badge[]; onClose: () => voi
         }
       >
         <Notice kind="warn">Print or show these now: they cannot be shown again, only replaced. Whoever holds a badge can sign in as that person.</Notice>
-        <p className="soft">They open {origin}.</p>
+        {addresses.length > 1 ? (
+          <Field label="Address the badges open" hint={origin.startsWith("https:") ? "Works anywhere with a signal, and keeps working without one afterwards." : "Only works on this PC's Wi-Fi or hotspot."}>
+            <Select value={origin} onChange={(e) => setOrigin(e.target.value)}>
+              {addresses.map((a) => (
+                <option key={a} value={a}>
+                  {a.replace(/^https?:\/\//, "")}
+                  {a.startsWith("https:") ? " (cloud)" : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <p className="soft">They open {origin}.</p>
+        )}
         <div className="paper">{cards}</div>
       </Dialog>
       {createPortal(<div className="print-only paper">{cards}</div>, document.body)}
