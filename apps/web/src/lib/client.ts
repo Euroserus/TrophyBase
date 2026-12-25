@@ -85,6 +85,14 @@ export class CompClient {
     this.session = session;
   }
 
+  /** What this device holds of a competition, without opening it or asking the server. */
+  static async peek(session: SavedSession): Promise<{ state: CompState; unsent: number }> {
+    const c = new CompClient(session);
+    await c.load();
+    c.close();
+    return { state: c.getState(), unsent: c.status.waiting + c.refused.length };
+  }
+
   async open(): Promise<void> {
     await this.load();
     this.setStatus({ phase: "sending" });

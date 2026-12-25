@@ -13,6 +13,7 @@ import { onScoringPc } from "../lib/place.ts";
 import { SectionMark } from "../icons.tsx";
 import { Button, Check, Field, Icon, Input, MoreOptions, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
+import { SiteBar } from "./site.tsx";
 
 interface Choice {
   name: string;
@@ -129,8 +130,9 @@ export function NewPage() {
   );
 
   return (
+    <>
+    <SiteBar />
     <main className="page">
-      <Link href="/app">← Start</Link>
       <h1>New competition</h1>
       {mayCreate || phase !== "ready" ? null : account?.status === "pending" ? (
         <Notice kind="warn">Your account waits for approval. You can choose and prepare here, and put the competition online after that.</Notice>
@@ -247,6 +249,7 @@ export function NewPage() {
         </form>
       ) : null}
     </main>
+    </>
   );
 }
 

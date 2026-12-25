@@ -1,7 +1,4 @@
 /* Accounts, linking a PC, and administration. Everything here starts with ac-. */
-.ac-bar { justify-content: space-between; flex-wrap: nowrap; }
-.ac-brand { display: inline-flex; align-items: center; gap: .6rem; min-height: var(--control); font-weight: 600; font-size: 1.0625rem; }
-.ac-brand img { display: block; }
 .btn.ac-ghost { background: none; border-color: currentColor; color: inherit; }
 .btn.ac-ghost:hover { background: var(--bar-line); }
 .ac-card-page { max-width: 25rem; margin: 0 auto; padding: clamp(.5rem, 5vh, 3rem) 1rem 4rem; display: flex; flex-direction: column; gap: 1rem; }
@@ -55,12 +52,6 @@
 .ac-code-input { text-transform: uppercase; letter-spacing: .1em; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
 .ac-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .ac-url { overflow-wrap: anywhere; user-select: all; }
-
-/* Start page */
-.ac-chip { margin-left: auto; align-self: flex-start; flex: none; max-width: 50%; display: inline-flex; align-items: center; gap: .4rem; min-height: var(--control); padding: .2rem .75rem; border: 1px solid currentColor; border-radius: var(--radius); color: inherit; font-size: .9rem; font-weight: 600; text-decoration: none; }
-.ac-chip:hover { background: var(--bar-line); }
-.ac-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ac-chip i { font-style: normal; font-weight: 400; opacity: .85; white-space: nowrap; }
 
 /* Administration */
 .ac-admin h2 { display: flex; align-items: center; gap: .5rem; }

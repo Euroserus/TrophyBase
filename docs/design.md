@@ -40,6 +40,15 @@ Somebody new should see what they need now, and find the rest.
 - Pages with nothing to show yet are not in the navigation.
 - Nothing is ever only reachable by knowing about it: each of these says in words what is inside.
 
+## On a phone
+
+It should feel like an app, not like a website made narrow.
+
+- Below 40rem the navigation is a row of tabs at the bottom, inside a competition (`comp.tsx`) and outside it (`SiteBar`). Both are the same `.nav`, which is part of the bar on wider screens.
+- A mark sheet has no tabs: the marks need the room, and nothing should stand beside Hand in.
+- The bar at the top is one line: where you are, the way back, and whether marks are sent.
+- The start page says how far each competition is, from what is stored on the device.
+
 ## Type
 
 One sans family for words, tabular figures for every number that lines up. Few sizes, clear steps: page title, section title, body, secondary. Weight and spacing carry hierarchy before size does.

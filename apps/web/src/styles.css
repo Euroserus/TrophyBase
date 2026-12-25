@@ -71,6 +71,7 @@
   --row: 36px;
   --mark: 40px;
   --bar: 48px;
+  --tabs: 60px; /* the navigation on a phone */
   --bar-all: 89px; /* with the navigation on its own line */
   --radius: 5px;
 
@@ -199,8 +200,7 @@ details.panel { padding: var(--s2) var(--s3); }
 .page-head-text > p { color: var(--soft); margin-top: .1rem; }
 .crumb { display: inline-flex; align-items: center; gap: .25rem; min-height: 24px; color: var(--soft); font-size: var(--t-small); text-decoration: none; width: fit-content; }
 .crumb:hover { color: var(--ink); text-decoration: underline; }
-.page > a[href="/app"] { color: var(--soft); font-size: var(--t-small); text-decoration: none; width: fit-content; }
-@media (pointer: coarse) { .crumb, .page > a[href="/app"] { min-height: 44px; display: inline-flex; align-items: center; } }
+@media (pointer: coarse) { .crumb { min-height: 44px; display: inline-flex; align-items: center; } }
 
 /* One panel in parts: what it is about on the left, the boxes to fill in on the right. */
 .sections { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -393,6 +393,9 @@ textarea.input { min-height: 5rem; padding-block: .4rem; resize: vertical; }
 .bar-id { display: flex; align-items: center; gap: .6rem; flex: 1; min-width: 0; min-height: var(--bar); }
 .bar-id > a { flex: none; display: grid; place-items: center; min-width: 32px; min-height: 32px; }
 .bar-id img { display: block; width: 28px; height: 28px; }
+.bar-id > a > .icon { display: none; }
+.bar-id > .bar-brand { display: flex; align-items: center; gap: .6rem; font-size: 1.0625rem; font-weight: 600; }
+.bar-end { margin-left: auto; }
 /* The competition's own colour, and no more of it than this. */
 .comp-mark { flex: none; width: 6px; height: 1.25rem; background: var(--comp); box-shadow: 0 0 0 1px var(--bar-line); }
 .nav { display: flex; order: 3; flex: 0 0 calc(100% + 2 * var(--s4)); margin: 0 calc(-1 * var(--s4)); padding: 0 calc(var(--s4) - .7rem); border-top: 1px solid var(--bar-line); }
@@ -419,8 +422,6 @@ textarea.input { min-height: 5rem; padding-block: .4rem; resize: vertical; }
   .nav { order: 0; flex: 1 0 auto; margin: 0; padding: 0; border: 0; }
   .nav-item { min-height: var(--bar); }
 }
-/* On a phone the marks need the room more than the menu does. */
-@media (max-width: 40rem) { .bar { position: static; } }
 .alerts { display: flex; flex-direction: column; gap: var(--s2); max-width: 72rem; margin: 0 auto; padding: var(--s3) var(--s4) 0; }
 .alerts:empty { display: none; }
 
@@ -635,6 +636,29 @@ a.team:hover, .team.link:hover { text-decoration: underline; }
 .qr { background: #fff; }
 .qr svg { display: block; width: 100%; height: 100%; }
 
+/* Start page: a card for each competition, with how far it is */
+.comps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--s3); list-style: none; margin: 0; padding: 0; }
+.comp { position: relative; }
+.comp-open { display: flex; flex-direction: column; gap: var(--s3); height: 100%; padding: var(--s4); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-decoration: none; }
+.comp-open:hover { border-color: var(--brand-ink); }
+.comp-open > .tag { width: fit-content; }
+.comp > .btn { position: absolute; top: var(--s2); right: var(--s2); }
+.comp-name { padding-right: var(--control); }
+.comp-name strong { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.comp-done strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.comp-done i { display: block; height: 8px; margin-top: .35rem; border-radius: 4px; background: linear-gradient(var(--brand), var(--brand)) no-repeat var(--line); background-size: var(--done, 0%) 100%; }
+.comp-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.comp-who { display: flex; gap: .4rem; margin-top: auto; }
+.comp-who > .icon { margin-top: .15em; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s3); align-items: start; }
+.install { display: flex; align-items: flex-start; gap: var(--s3); background: var(--brand-soft); border-color: transparent; }
+.install > .icon { width: 24px; height: 24px; color: var(--brand-ink); }
+.install > div { flex: 1; }
+.install > div > .btn { margin-top: var(--s2); }
+.install > .btn { margin: calc(-1 * var(--s2)) calc(-1 * var(--s2)) 0 0; }
+.site-foot { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); padding-top: var(--s2); }
+.site-foot a { color: var(--brand-ink); }
+
 /* The scoring PC's own start page */
 .pc-state { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .pc-tile { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border: 0; background: none; text-align: left; cursor: pointer; }
@@ -804,14 +828,29 @@ a.team:hover, .team.link:hover { text-decoration: underline; }
 @media (max-width: 40rem) {
   .page { padding: var(--s3) var(--s3) 4rem; gap: var(--s3); }
   .bar-in { padding: 0 var(--s3); }
-  /* Icon above word, each as wide as the next: nothing to scroll sideways for. */
-  .nav { flex-basis: calc(100% + 2 * var(--s3)); margin: 0 calc(-1 * var(--s3)); padding: 0 var(--s1); }
-  .nav > * { flex: 1; }
-  .nav-item { width: 100%; flex-direction: column; justify-content: center; gap: .1rem; min-height: 52px; padding: .2rem 0; font-size: .8125rem; }
-  .nav-item > .icon { width: 20px; height: 20px; }
+  /* The menu is a row of tabs under the thumb, as in other apps: icon above word, each as wide as the next. */
+  .nav { position: fixed; inset: auto 0 0; z-index: 20; margin: 0; padding: 0 var(--s1) env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); --focus: var(--brand-ink); }
+  .nav > * { flex: 1; min-width: 0; }
+  .nav-item { width: 100%; flex-direction: column; justify-content: center; gap: 2px; min-height: var(--tabs); padding: 0; font-size: .8125rem; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
+  .nav-item, .nav-item:hover { color: var(--soft); }
+  .nav-item[aria-current="page"], .nav .menu[open] > .nav-item { color: var(--brand-ink); }
+  .nav-item > .icon { width: 56px; height: 28px; padding: 3px 0; border-radius: 14px; }
+  .nav-item[aria-current="page"] > .icon { background: var(--brand); color: var(--accent-ink); }
+  .nav-item[aria-current="page"]::after { content: none; }
   .nav .menu > .nav-item > .icon:last-child { display: none; }
   .nav-item .count { position: absolute; top: .2rem; left: calc(50% + .5rem); }
-  .nav-item[aria-current="page"]::after { left: 20%; right: 20%; }
+  .nav .menu-list { top: auto; bottom: calc(100% + 6px); }
+  .nav .menu-list a { min-height: 50px; }
+  body:has(.nav) { padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom)); }
+  .page, .ac-card-page { padding-bottom: var(--s6); }
+  /* The way back to all competitions looks like one. */
+  .bar-id > a { display: flex; align-items: center; }
+  .bar-id > a > .icon { display: block; width: 20px; height: 20px; }
+  /* On a mark sheet the marks need the room, and Hand in has the bottom to itself. */
+  .bar:has(~ .page-sheet) { position: static; }
+  .bar:has(~ .page-sheet) .nav { display: none; }
+  body:has(.page-sheet) { padding-bottom: 0; }
+  .page-sheet { padding-bottom: var(--s3); }
   .fold > summary { flex-wrap: wrap; padding-inline: var(--s3); }
   .fold-status { flex-basis: 100%; order: 5; padding-left: 32px; text-align: left; }
   .fold-body { padding-inline: var(--s3); }

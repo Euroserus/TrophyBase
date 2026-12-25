@@ -6,27 +6,14 @@ import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { Button, Confirm, Field, Fold, Input, Notice, PageHead, Problem, Section, Textarea } from "../ui.tsx";
 import "./account.css";
+import { SiteBar } from "./site.tsx";
 
 /* Shared pieces */
-
-export function AccountTop({ children }: { children?: ReactNode }) {
-  return (
-    <header className="bar">
-      <div className="bar-in ac-bar">
-        <Link href="/app" className="ac-brand">
-          <img src="/icon.svg" alt="" width="28" height="28" />
-          TrophyBase
-        </Link>
-        {children}
-      </div>
-    </header>
-  );
-}
 
 function CardPage({ children }: { children: ReactNode }) {
   return (
     <>
-      <AccountTop />
+      <SiteBar />
       <main className="ac-card-page">{children}</main>
     </>
   );
@@ -36,7 +23,13 @@ function CardPage({ children }: { children: ReactNode }) {
 export function accountMissing(view: AccountView): ReactNode {
   if (view.phase === "ready") return null;
   if (view.phase === "off") return <Redirect to="/app" replace />;
-  if (view.phase === "loading") return <main className="ac-wait">One moment…</main>;
+  if (view.phase === "loading")
+    return (
+      <>
+        <SiteBar />
+        <main className="ac-wait">One moment…</main>
+      </>
+    );
   return (
     <CardPage>
       <div className="ac-card">
@@ -311,11 +304,11 @@ function Mine({ account, google, mail }: { account: Account; google: boolean; ma
   const task = useTask();
   return (
     <>
-      <AccountTop>
+      <SiteBar>
         <Button icon="signOut" className="ac-ghost" disabled={task.busy} onClick={() => void task.run(signOut)}>
           Sign out
         </Button>
-      </AccountTop>
+      </SiteBar>
       <main className="page ac-page">
         <PageHead title={account.name}>{account.email}</PageHead>
         <Problem>{task.error}</Problem>

@@ -99,7 +99,8 @@ function Frame() {
       <div className="bar">
         <div className="bar-in">
           <div className="bar-id">
-            <Link href="~/app" aria-label="All competitions">
+            <Link href="~/app" aria-label="All competitions" title="All competitions">
+              <Icon name="left" />
               <img src="/icon.svg" alt="" width="28" height="28" />
             </Link>
             {settings.accent ? <span className="comp-mark" style={{ "--comp": settings.accent } as object} /> : null}

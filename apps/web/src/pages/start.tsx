@@ -1,23 +1,26 @@
-import { ROLE_LABELS, type OnlineComp } from "@trophybase/core";
+import type { OnlineComp } from "@trophybase/core";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { openOnline, useAccount, useLoad } from "../lib/account.ts";
 import { hub, serverInfo, type HubHealth } from "../lib/api.ts";
-import { forgetSession, savedSessions, unsentCount, type SavedSession } from "../lib/db.ts";
-import { ago, plural } from "../lib/format.ts";
-import { useTask } from "../lib/hooks.ts";
-import { atScoringPc } from "../lib/place.ts";
+import { savedSessions, type SavedSession } from "../lib/db.ts";
+import { ago } from "../lib/format.ts";
+import { usePreference, useTask } from "../lib/hooks.ts";
+import { useInstall } from "../lib/install.ts";
+import { atScoringPc, installed, onScoringPc } from "../lib/place.ts";
 import { Support } from "../lib/support.tsx";
-import { Button, Confirm, Empty, Icon, IconButton, Input, MoreOptions, Notice, PickFile, Problem } from "../ui.tsx";
+import { Button, Confirm, Empty, Fold, Icon, IconButton, Input, MoreOptions, Notice, PageHead, PickFile, Problem, type IconName } from "../ui.tsx";
 import "./account.css";
+import { CompCard } from "./comp-card.tsx";
 import { PcOverview } from "./pc.tsx";
+import { SiteBar } from "./site.tsx";
 
 export function StartPage() {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
   const [server, setServer] = useState<HubHealth | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [code, setCode] = useState("");
-  const { account } = useAccount();
+  const { account, phase } = useAccount();
   const [, go] = useLocation();
   const load = () => savedSessions().then(setSessions, () => setStorageError(true));
   useEffect(() => {
@@ -31,14 +34,11 @@ export function StartPage() {
   const lists = (
     <>
       {sessions?.length ? (
-        <section className="stack">
-          <h2>Your competitions</h2>
-          <ul className="list">
-            {sessions.map((s) => (
-              <SessionRow key={s.sid} session={s} onGone={load} />
-            ))}
-          </ul>
-        </section>
+        <ul className="comps">
+          {sessions.map((s) => (
+            <CompCard key={s.sid} session={s} onGone={load} />
+          ))}
+        </ul>
       ) : null}
 
       {account?.status === "approved" && sessions ? <Online key={account.id} here={new Set(sessions.map((s) => s.compId))} /> : null}
@@ -71,25 +71,31 @@ export function StartPage() {
   );
   // The scoring PC does without this: everything on it is in the lists already.
   const join = (
-    <section className="panel stack">
-      <h2>Join a competition</h2>
+    <>
       <p className="soft">Scan the QR code on your judge badge with your phone's camera, or type the competition code.</p>
       <form
-        className="row"
+        className="stack-s"
         onSubmit={(e) => {
           e.preventDefault();
-          if (code.trim()) go(`/join/${code.trim().toUpperCase()}`);
+          if (code.length >= 3) go(`/join/${code.toUpperCase()}`);
         }}
       >
-        <div className="grow">
-          <Input className="input code-input" aria-label="Competition code" placeholder="CODE" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} value={code} onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, ""))} />
+        <div className="row row-tight">
+          <div className="grow">
+            <Input className="input code-input" aria-label="Competition code" placeholder="CODE" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} value={code} onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, ""))} />
+          </div>
+          <Button kind="main" big type="submit" disabled={code.length < 3}>
+            Join
+            <Icon name="right" />
+          </Button>
         </div>
-        <Button kind="main" big type="submit" disabled={code.length < 3}>
-          Join
-          <Icon name="right" />
-        </Button>
+        <div>
+          <Button icon="results" disabled={code.length < 3} onClick={() => go(`/r/${code.toUpperCase()}`)}>
+            Only see the results
+          </Button>
+        </div>
       </form>
-    </section>
+    </>
   );
   const create = mayCreate ? (
     <section className="panel stack">
@@ -113,19 +119,20 @@ export function StartPage() {
 
   return (
     <>
-      <header className="hero">
-        <div className="hero-in">
-          <img src="/icon.svg" alt="" width="72" height="72" />
-          <div>
-            <h1>TrophyBase</h1>
-            <p>Scoring for Scout competitions that keeps working without internet.</p>
-          </div>
-          <AccountChip />
-        </div>
-      </header>
+      <SiteBar />
       <main className="page">
         {storageError ? (
           <Notice kind="bad">This browser cannot store marks, probably because it is in private mode. Open TrophyBase in a normal window before scoring.</Notice>
+        ) : null}
+        {sessions?.length ? (
+          <PageHead title="Your competitions" />
+        ) : sessions || storageError ? (
+          <PageHead title="Welcome to TrophyBase">Scoring for Scout competitions that keeps working without internet.</PageHead>
+        ) : null}
+        {account?.status === "pending" ? (
+          <Notice kind="warn" action={<Link className="btn btn-small" href="/account">See your account</Link>}>
+            Your account waits for approval. You can already judge and score.
+          </Notice>
         ) : null}
 
         {(server?.local ?? atScoringPc) ? (
@@ -133,32 +140,81 @@ export function StartPage() {
             {lists}
             {create}
           </PcOverview>
+        ) : sessions?.length ? (
+          <>
+            {lists}
+            <Install />
+            <div className="folds">
+              <Fold icon="badge" title="Join another competition">
+                {join}
+              </Fold>
+              {mayCreate ? <Go icon="plus" title="New competition" text="From a template or a file" href="/new" /> : null}
+            </div>
+          </>
         ) : (
           <>
             {lists}
-            {join}
-            {create}
+            <Install />
+            <div className="pair">
+              <section className="panel stack">
+                <h2>Judge or score</h2>
+                {join}
+              </section>
+              {create}
+            </div>
+            {phase === "ready" && !account ? <Go icon="user" title="Sign in" text="For organisers with competitions online" href="/account" /> : null}
           </>
         )}
         {sessions && !sessions.length && !server ? <Empty icon="offline" title="No connection">Connect to the internet or the venue Wi-Fi to sign in for the first time.</Empty> : null}
-        <p className="small soft">
-          <Support />
-        </p>
+        <footer className="site-foot small soft">
+          <span>
+            <Support />
+          </span>
+          <a href="https://github.com/Euroserus/TrophyBase/blob/main/docs/event-guide.md" target="_blank" rel="noopener noreferrer">
+            How to run an event
+          </a>
+          {installed || onScoringPc ? null : <Link href="/">About TrophyBase</Link>}
+        </footer>
       </main>
     </>
   );
 }
 
-/** The organiser's account on the website, small: most people here only judge. */
-function AccountChip() {
-  const { phase, account } = useAccount();
-  if (phase !== "ready") return null;
+/** One line that leads to another page. */
+const Go = ({ icon, title, text, href }: { icon: IconName; title: string; text: string; href: string }) => (
+  <Link className="panel fold-link" href={href}>
+    <Icon name={icon} />
+    <span>
+      <strong>{title}</strong>
+      <span>{text}</span>
+    </span>
+    <Icon name="right" />
+  </Link>
+);
+
+/** Judges who open the app from their home screen find it again when there is no signal. */
+function Install() {
+  const way = useInstall();
+  const [asked, setAsked] = usePreference("install-asked", false);
+  if (!way || asked) return null;
   return (
-    <Link className="ac-chip" href="/account">
-      <Icon name="user" />
-      <span>{account ? account.name : "Sign in"}</span>
-      {account?.status === "pending" ? <i>waiting</i> : null}
-    </Link>
+    <section className="panel install">
+      <Icon name="phone" />
+      <div>
+        <h2>Keep it on your home screen</h2>
+        <p className="soft">
+          {way.how === "button"
+            ? "It opens like any other app, also without a signal."
+            : "Tap Share, then Add to Home Screen. An iPhone keeps that app apart from the browser, so sign in to your competition there."}
+        </p>
+        {way.how === "button" ? (
+          <Button icon="download" onClick={() => void way.install()}>
+            Install
+          </Button>
+        ) : null}
+      </div>
+      <IconButton icon="close" label="Do not show this again" onClick={() => setAsked(true)} />
+    </section>
   );
 }
 
@@ -176,6 +232,9 @@ function Online({ here }: { here: Set<string> }) {
         {list.map((c) => (
           <li key={c.id}>
             <button type="button" className="item" disabled={task.busy} onClick={() => void task.run(async () => go(`/c/${encodeURIComponent((await openOnline(c)).sid)}/`))}>
+              <span className="mark">
+                <Icon name="cloud" />
+              </span>
               <span className="item-main">
                 <strong>{c.name}</strong>
                 <span>
@@ -189,46 +248,6 @@ function Online({ here }: { here: Set<string> }) {
       </ul>
       <Problem>{task.error}</Problem>
     </section>
-  );
-}
-
-function SessionRow({ session: s, onGone }: { session: SavedSession; onGone: () => void }) {
-  const [asking, setAsking] = useState<number | null>(null);
-  const task = useTask();
-  return (
-    <li className="row">
-      <Link className="item grow" href={`/c/${encodeURIComponent(s.sid)}/`}>
-        <span className="mark">
-          <Icon name="trophy" />
-        </span>
-        <span className="item-main">
-          <strong>{s.name}</strong>
-          <span>
-            {s.me.name}, {ROLE_LABELS[s.me.role].name.toLowerCase()} · {s.code} · opened {ago(s.lastUsed)}
-          </span>
-        </span>
-      </Link>
-      <IconButton icon="remove" label={`Remove ${s.name} from this device`} onClick={async () => setAsking(await unsentCount(s.sid))} />
-      {asking !== null ? (
-        <Confirm
-          title={`Remove ${s.name}?`}
-          action="Remove from this device"
-          danger
-          busy={task.busy}
-          error={task.error}
-          onClose={() => setAsking(null)}
-          onConfirm={() => task.run(() => forgetSession(s.sid)).then((ok) => ok && onGone())}
-        >
-          {asking ? (
-            <Notice kind="bad">
-              {plural(asking, "mark")} on this device never reached the server and will be lost. Open the competition and save a copy first.
-            </Notice>
-          ) : (
-            <p>Everything on this device has been sent. You can sign in again at any time.</p>
-          )}
-        </Confirm>
-      ) : null}
-    </li>
   );
 }
 

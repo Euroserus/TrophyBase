@@ -205,13 +205,20 @@ try {
     await jen.page.getByRole("link", { name: /3\. Step 1 - Raft frame/ }).waitFor();
     assert.equal(new URL(jen.page.url()).hash, "", "the secret must not stay in the address bar");
     await shot(jen.page, "05-phone-activities");
+    const tabs = jen.page.getByRole("navigation", { name: "Sections" });
+    const box = await tabs.boundingBox();
+    assert.ok(Math.abs(box.y + box.height - (await jen.page.evaluate(() => innerHeight))) < 2, "on a phone the tabs are at the bottom");
+    await jen.page.evaluate(() => scrollTo(0, 300));
     await jen.page.getByRole("link", { name: /5\. Step 3 - Decking/ }).click();
+    await jen.page.getByRole("heading", { name: /5\. Step 3 - Decking/ }).waitFor();
+    assert.equal(await jen.page.evaluate(() => scrollY), 0, "a page opens at its top");
     await jen.page.getByRole("link", { name: /1st Durbanville/ }).click();
     await press(jen.page, "Suitable rope used to attach deck", "2");
     await press(jen.page, "Decking secure", "8");
     await press(jen.page, "Decking stable and rigid under foot", "9");
     await press(jen.page, "Decking pieces fitted neatly", "4");
     await shot(jen.page, "06-phone-sheet");
+    assert.equal(await tabs.isVisible(), false, "Hand in has the bottom to itself");
     await jen.page.getByRole("button", { name: "Hand in" }).click();
     await jen.page.getByText("1 mark is still blank").waitFor();
     await jen.page.getByRole("button", { name: "Cancel" }).click();
@@ -241,6 +248,17 @@ try {
       assert.equal(await mark.getAttribute("aria-pressed"), "true");
     }
     await shot(jen.page, "07-phone-offline");
+    // The start page knows it all without a signal.
+    if (!safari) {
+      const sheet = jen.page.url();
+      await jen.page.getByRole("link", { name: "All competitions" }).click();
+      const card = jen.page.getByRole("link", { name: /^Kon-Tiki 2027 Raft/ });
+      await card.getByText("2 marks not sent yet").waitFor();
+      await card.getByText(/% of your sheets marked/).or(card.getByText(/% marked/)).waitFor();
+      await shot(jen.page, "07-phone-home");
+      await jen.page.goto(sheet);
+      await jen.page.getByRole("heading", { name: "1st Factreton" }).waitFor();
+    }
   });
   await step("meanwhile a scorer captures one of the same marks differently", async () => {
     await boss.goto(boss.url().replace("/progress", "/score"));

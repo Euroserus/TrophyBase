@@ -15,7 +15,8 @@ export function useOfflineApp(): (() => void) | null {
       .then((r) => {
         const watch = (w: ServiceWorker | null) =>
           w?.addEventListener("statechange", () => {
-            if (w.state === "installed" && navigator.serviceWorker.controller) setWaiting(w);
+            // Safari tells of the very first copy so late that it is in use already: that is no update.
+            if (w.state === "installed" && r.active && r.active !== w) setWaiting(w);
           });
         if (r.waiting && hadOne) setWaiting(r.waiting);
         watch(r.installing);

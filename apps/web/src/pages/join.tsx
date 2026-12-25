@@ -5,6 +5,7 @@ import { api, ApiError, messageOf } from "../lib/api.ts";
 import { saveSession, savedSessions } from "../lib/db.ts";
 import { useTask } from "../lib/hooks.ts";
 import { Button, Field, Input, Notice, PageHead, Problem } from "../ui.tsx";
+import { SiteBar } from "./site.tsx";
 
 /** What a QR badge holds, after the # so that it never reaches a server log. */
 export const badgeLink = (origin: string, code: string, memberId: string, secret: string) => `${origin}/join/${code}#${memberId}.${secret}`;
@@ -48,15 +49,10 @@ export function JoinPage({ code: given }: { code?: string }) {
   }, [code]);
 
   return (
+    <>
+    <SiteBar />
     <main className="page page-narrow">
-      <PageHead
-        back={
-          <Link className="crumb" href="/app">
-            ← Start
-          </Link>
-        }
-        title={comp ?? "Sign in"}
-      >
+      <PageHead title={comp ?? "Sign in"}>
         Competition code {code}
       </PageHead>
       {missing ? <Notice kind="warn">There is no competition with this code here. Check the code with the organisers.</Notice> : null}
@@ -84,5 +80,6 @@ export function JoinPage({ code: given }: { code?: string }) {
         <Link href={`/r/${code}`}>See published results</Link>
       </p>
     </main>
+    </>
   );
 }

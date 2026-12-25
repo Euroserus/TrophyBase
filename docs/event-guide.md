@@ -19,7 +19,7 @@ You can move between these later. A competition started on the PC can be copied 
 4. **Paste the team list** from your spreadsheet.
 5. **Add your people** (More → People), if judges mark on phones. You can also do all the scoring yourself from paper. Give judges only the activities they mark. For a big event, make somebody **department head** of each section: they add their own judges, and check and correct the marks of that section only. Make somebody else an owner too, so one lost password does not lock you out.
 6. **Print QR badges.** Making a badge again cancels the old one.
-7. **Ask judges to sign in while they still have signal**, on the website, and add it to their home screen. From then on it opens with no signal.
+7. **Ask judges to sign in while they still have signal**, on the website, and add it to their home screen (the start page offers it). From then on it opens with no signal. On an iPhone, add it first and sign in from the home screen: iPhones keep the two apart.
 8. **Print blank judge sheets** (More → Print → Judge mark sheets). Paper is still the best plan C.
 
 On the scoring PC, also:

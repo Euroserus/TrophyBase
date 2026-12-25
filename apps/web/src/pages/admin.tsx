@@ -5,7 +5,8 @@ import { accountCall, openAsAdmin, useAccount, useLoad } from "../lib/account.ts
 import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { Button, Confirm, Dialog, Empty, Field, Input, Notice, PageHead, Problem, Select, Tabs } from "../ui.tsx";
-import { accountMissing, AccountTop } from "./account.tsx";
+import { accountMissing } from "./account.tsx";
+import { SiteBar } from "./site.tsx";
 
 const exact = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const When = ({ at }: { at: number }) => (
@@ -22,7 +23,7 @@ export function AdminPage() {
   if (account?.admin) return <Admin me={account} />;
   return (
     <>
-      <AccountTop />
+      <SiteBar />
       <main className="ac-card-page">
         <div className="ac-card">
           <h1>For global admins only</h1>
@@ -65,11 +66,7 @@ function Admin({ me }: { me: Account }) {
 
   return (
     <>
-      <AccountTop>
-        <Link className="btn ac-ghost" href="/account">
-          Your account
-        </Link>
-      </AccountTop>
+      <SiteBar />
       <main className="page ac-admin">
         <PageHead title="Administration" />
         {trouble ? (

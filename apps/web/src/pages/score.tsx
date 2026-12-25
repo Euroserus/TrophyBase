@@ -288,7 +288,6 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
     save({ status: "done" });
     setAsking(false);
     go(next ? `/score/${activityId}/${next.id}` : `/score/${activityId}`);
-    scrollTo(0, 0);
   };
 
   return (
@@ -381,7 +380,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
               <Icon name={sheet.status === "verified" ? "verified" : "check"} /> {sheet.status === "verified" ? "Verified" : "Handed in"}
             </span>
             {next ? (
-              <Link className="btn btn-main" href={`/score/${activityId}/${next.id}`} onClick={() => scrollTo(0, 0)}>
+              <Link className="btn btn-main" href={`/score/${activityId}/${next.id}`}>
                 Next: {next.number}
                 <Icon name="right" />
               </Link>
