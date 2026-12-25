@@ -2,47 +2,69 @@
 //! this program; everything of substance is in crates/hub.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod menu;
+mod projector;
+mod tray;
 mod update;
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use tauri::menu::{MenuBuilder, SubmenuBuilder};
 use tauri::webview::DownloadEvent;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_opener::OpenerExt;
-use trophybase_hub::Running;
+use tauri_plugin_window_state::StateFlags;
+use trophybase_hub::{Running, Shell};
 
 struct Hub(Mutex<Option<Running>>);
-static MAY_CLOSE: AtomicBool = AtomicBool::new(false);
+
+/// Where the pages are, and where the data is.
+struct Place {
+    address: Url,
+    data: PathBuf,
+}
+
+/// Lets a page know that it is in the app and not in a browser on the same PC. See lib/place.ts.
+const IN_APP: &str = "Object.defineProperty(window, 'trophybaseApp', { value: true });";
 
 fn main() {
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
-        }))
+    let other_data = std::env::var_os("TROPHYBASE_DATA").map(PathBuf::from);
+    let mut builder = tauri::Builder::default();
+    // Tests bring their own data folder, and must not end up in the window of the real app.
+    if other_data.is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    }
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
-            let data = match std::env::var_os("TROPHYBASE_DATA") {
-                Some(folder) => folder.into(),
+        .setup(move |app| {
+            let data = match other_data {
+                Some(folder) => std::path::absolute(folder)?,
                 None => app.path().app_local_data_dir()?,
             };
-            let hub = tauri::async_runtime::block_on(trophybase_hub::start(data.clone(), trophybase_hub::DEFAULT_PORT))?;
+            let shell = Arc::new(Windows(app.handle().clone()));
+            let hub = tauri::async_runtime::block_on(trophybase_hub::start(data.clone(), trophybase_hub::DEFAULT_PORT, Some(shell)))?;
             let address: Url = format!("http://localhost:{}/", hub.port).parse()?;
             app.manage(Hub(Mutex::new(Some(hub))));
+            // The window comes back where it was, but always visible and never stuck in full screen.
+            app.handle().plugin(
+                tauri_plugin_window_state::Builder::new()
+                    .with_filename(data.join("window.json").to_string_lossy())
+                    .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                    .with_denylist(&[projector::LABEL])
+                    .build(),
+            )?;
+            app.manage(Place { address, data });
 
             // Phones lose their connection when the PC dozes off.
             if let Ok(awake) = keepawake::Builder::default().idle(true).reason("Scoring").app_name("TrophyBase").create() {
                 app.manage(Mutex::new(awake));
             }
-            build_menu(app, address.clone(), data)?;
-            open_window(app.handle(), address)?;
+            menu::build(app)?;
+            open_window(app.handle())?;
+            tray::build(app)?;
             if !cfg!(debug_assertions) {
                 update::check(app.handle(), false);
             }
@@ -55,48 +77,100 @@ fn main() {
             let _ = std::fs::write(note, format!("TrophyBase could not start: {e}"));
             std::process::exit(1);
         });
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        RunEvent::Exit => {
             if let Some(hub) = app.state::<Hub>().0.lock().unwrap().take() {
                 hub.back_up_now();
             }
         }
-    });
-}
-
-fn build_menu(app: &tauri::App, address: Url, data: std::path::PathBuf) -> tauri::Result<()> {
-    let file = SubmenuBuilder::new(app, "File")
-        .text("browser", "Open in a web browser")
-        .text("folder", "Show the data folder")
-        .text("update", "Check for updates…")
-        .separator()
-        .text("print", "Print…")
-        .separator()
-        .quit()
-        .build()?;
-    // Copy and paste only work on a Mac when they are in the menu.
-    let edit = SubmenuBuilder::new(app, "Edit").undo().redo().separator().cut().copy().paste().select_all().build()?;
-    app.set_menu(MenuBuilder::new(app).items(&[&file, &edit]).build()?)?;
-    app.on_menu_event(move |app, event| match event.id().as_ref() {
-        "browser" => drop(app.opener().open_url(address.as_str(), None::<&str>)),
-        "folder" => drop(app.opener().open_path(data.to_string_lossy(), None::<&str>)),
-        "update" => update::check(app, true),
-        "print" => {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.print();
-            }
-        }
+        // A click on the icon in the Dock.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show(app),
         _ => {}
     });
-    Ok(())
 }
 
-fn open_window(app: &AppHandle, address: Url) -> tauri::Result<()> {
+/// What the pages may ask of this program.
+struct Windows(AppHandle);
+
+impl Shell for Windows {
+    fn pick_folder(&self) -> Option<PathBuf> {
+        let mut dialog = self.0.dialog().file().set_title("Choose a folder for backups");
+        if let Some(w) = main_window(&self.0) {
+            dialog = dialog.set_parent(&w);
+        }
+        dialog.blocking_pick_folder()?.into_path().ok()
+    }
+
+    fn projector(&self, open: bool) {
+        if open {
+            projector::open(&self.0);
+        } else {
+            projector::close(&self.0);
+        }
+    }
+
+    fn menu(&self, id: &str) {
+        menu::act(&self.0, id);
+    }
+}
+
+fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("main")
+}
+
+/// Bring the window back, from the tray or from behind everything else.
+fn show(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Stop altogether, but only after a yes: phones depend on this PC.
+fn quit(app: &AppHandle) {
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     let handle = app.clone();
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(address))
+    app.dialog()
+        .message("Phones cannot send marks to this PC while TrophyBase is closed. They keep them until it opens again.")
+        .title("Quit TrophyBase?")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom("Quit".into(), "Keep running".into()))
+        .show(move |yes| {
+            ASKING.store(false, Ordering::SeqCst);
+            if yes {
+                handle.exit(0);
+            }
+        });
+}
+
+/// Put the window away and carry on. The first time, say so, or people think it has stopped.
+fn hide(app: &AppHandle) {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    if let Some(w) = main_window(app) {
+        let _ = w.hide();
+    }
+    projector::close(app);
+    if !TOLD.swap(true, Ordering::SeqCst) {
+        app.dialog()
+            .message("Phones can still send marks. Open the window again with the TrophyBase icon near the clock. To stop altogether, right-click that icon and choose Quit.")
+            .title("TrophyBase keeps running")
+            .show(|_| {});
+    }
+}
+
+fn open_window(app: &AppHandle) -> tauri::Result<()> {
+    let handle = app.clone();
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app.state::<Place>().address.clone()))
         .title("TrophyBase")
         .inner_size(1280.0, 860.0)
         .min_inner_size(420.0, 500.0)
+        .initialization_script(IN_APP)
+        .initialization_script(menu::keys_script())
         .on_download(move |_, event| {
             match event {
                 DownloadEvent::Requested { destination, .. } => {
@@ -118,30 +192,15 @@ fn open_window(app: &AppHandle, address: Url) -> tauri::Result<()> {
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
-            if MAY_CLOSE.load(Ordering::SeqCst) {
-                return;
-            }
             api.prevent_close();
-            let app = handle.clone();
-            handle
-                .dialog()
-                .message("Phones cannot send marks to this PC while TrophyBase is closed. They keep them until it opens again.")
-                .title("Close TrophyBase?")
-                .kind(MessageDialogKind::Warning)
-                .buttons(MessageDialogButtons::OkCancelCustom("Close".into(), "Keep running".into()))
-                .show(move |close| {
-                    if close {
-                        MAY_CLOSE.store(true, Ordering::SeqCst);
-                        app.exit(0);
-                    }
-                });
+            hide(&handle);
         }
     });
     Ok(())
 }
 
 /// "marks.csv", or "marks (2).csv" when that exists already.
-fn unused(path: std::path::PathBuf) -> std::path::PathBuf {
+fn unused(path: PathBuf) -> PathBuf {
     if !path.exists() {
         return path;
     }

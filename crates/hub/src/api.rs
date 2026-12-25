@@ -279,11 +279,18 @@ fn bearer(headers: &HeaderMap) -> String {
     String::new()
 }
 
-async fn subscribe(State(hub): State<Arc<Hub>>, Path(id): Path<String>, headers: HeaderMap, ws: WebSocketUpgrade) -> Result<Response, ApiError> {
+async fn subscribe(
+    State(hub): State<Arc<Hub>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Result<Response, ApiError> {
     let comp = hub.comp(&id).ok_or_else(no_comp)?;
+    let token = sha256(&bearer(&headers));
     let allowed = {
         let store = comp.store();
-        match store.session(&sha256(&bearer(&headers)))? {
+        match store.session(&token)? {
             Some(Session::Hub) => true,
             Some(Session::Member(member)) => store.access(&member)?.is_some(),
             None => false,
@@ -292,13 +299,17 @@ async fn subscribe(State(hub): State<Arc<Hub>>, Path(id): Path<String>, headers:
     if !allowed {
         return Err(signed_out());
     }
-    Ok(ws.protocols(["trophybase"]).on_upgrade(move |socket| stream(socket, comp)))
+    comp.devices.met(&token, &peer, &headers);
+    Ok(ws.protocols(["trophybase"]).on_upgrade(move |socket| async move {
+        comp.devices.opened(&token);
+        stream(socket, &comp, &token).await;
+        comp.devices.closed(&token);
+    }))
 }
 
 /// Tell one phone whenever there is something new to fetch.
-async fn stream(mut socket: WebSocket, comp: Arc<Comp>) {
+async fn stream(mut socket: WebSocket, comp: &Comp, token: &str) {
     let mut changes = comp.changed.subscribe();
-    drop(comp);
     loop {
         tokio::select! {
             change = changes.recv() => match change {
@@ -312,6 +323,7 @@ async fn stream(mut socket: WebSocket, comp: Arc<Comp>) {
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(t))) if t.as_str() == "ping" => {
+                    comp.devices.alive(token);
                     if socket.send(Message::Text("pong".into())).await.is_err() { return }
                 }
                 Some(Ok(_)) => {}
@@ -323,6 +335,7 @@ async fn stream(mut socket: WebSocket, comp: Arc<Comp>) {
 
 async fn comp_action(
     State(hub): State<Arc<Hub>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path((id, action)): Path<(String, String)>,
     Query(query): Query<std::collections::HashMap<String, String>>,
     method: Method,
@@ -358,6 +371,7 @@ async fn comp_action(
 
     match (method.as_str(), action.as_str()) {
         ("POST", "sync") => {
+            comp.devices.met(&token, &peer, &headers);
             let r = body(&raw)?;
             let events = batch(&r, PUSH_LIMIT)?;
             changing(&comp, |s| s.sync(&member, r["cursor"].as_str().unwrap_or(""), events)?.ok_or_else(signed_out))

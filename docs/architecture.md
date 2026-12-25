@@ -23,7 +23,7 @@ Event ids are hybrid logical clock timestamps (`hlc.ts`), so an edit always sort
 The Worker (`apps/cloud` with `packages/core/src/server`) and the hub (`crates/hub`) answer the same API with the same SQLite tables. `tests/conformance.ts` runs against both. **Change them together**, along with the permission tables in `permissions.ts` and `permissions.rs`.
 
 - **Cloud**: one Durable Object per competition. Cloudflare can rewind its storage to any moment in the last 30 days. A `Registry` object maps codes to competitions, remembers which account put each one there, and holds public templates. An `Accounts` object holds the organisers' accounts.
-- **Hub**: one SQLite file per competition, with `synchronous = FULL` so that an acknowledged mark survives a power cut. The Tauri app only opens a window on it; `cargo run -p trophybase-hub` runs it without one.
+- **Hub**: one SQLite file per competition, with `synchronous = FULL` so that an acknowledged mark survives a power cut. The Tauri app puts windows, a menu and a tray icon around it; `cargo run -p trophybase-hub` runs it without any.
 
 Servers check who may write what. They do not calculate scores: every device does that from the same documents with `scoring.ts`.
 
@@ -38,6 +38,8 @@ Servers check who may write what. They do not calculate scores: every device doe
 | `POST /api/c/:id/replicate` | PC and cloud: exchange raw events |
 | `GET /api/c/:id/ws` | A nudge when there is something to fetch |
 | `/hub/*` | The PC's own controls. Only answers requests from that PC. |
+
+Pages never call Tauri. What only the app can do (choosing a folder, the projector window) also goes through `/hub`, which passes it to the `Shell` in `apps/desktop/src/main.rs`. `inApp` in `lib/place.ts` tells a page whether it is in the app's own window.
 
 A sync cursor is `epoch.view.sequence`. If the epoch or sequence does not fit, the server has lost data and asks the device to send everything again. If the view differs, the person's access changed and the device starts afresh.
 

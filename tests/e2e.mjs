@@ -264,8 +264,25 @@ try {
     await guest.context.close();
     await boss.getByRole("link", { name: "Prize-giving" }).click();
     await boss.getByRole("link", { name: "Exit" }).waitFor();
-    for (let i = 0; i < 30 && !(await boss.getByText("Winner").isVisible()); i++) await boss.keyboard.press("Space");
-    await boss.getByText("Winner").waitFor();
+    const opened = boss.waitForEvent("popup");
+    await boss.getByRole("button", { name: "Show on a projector" }).click();
+    const projector = watch(await opened, "projector");
+    await boss.getByRole("button", { name: "Close the projector" }).waitFor();
+    for (let i = 0; i < 30 && !(await boss.getByText("Winner", { exact: true }).isVisible()); i++) await boss.keyboard.press("Space");
+    await projector.getByText("Winner", { exact: true }).waitFor();
+    assert.equal(await projector.locator("h1").innerText(), await boss.locator("h1").innerText());
+    // Keys work in either window, and the audience never sees the controls.
+    await projector.keyboard.press("ArrowLeft");
+    await boss.getByText("Winner", { exact: true }).waitFor({ state: "detached" });
+    await boss.getByText(/^Next: Winner, /).waitFor();
+    await shot(boss, "12-stage-controls");
+    assert.equal(await projector.getByText(/^Next|Exit/).count(), 0);
+    await boss.keyboard.press("Space");
+    await projector.getByText("Winner", { exact: true }).waitFor();
+    const closed = projector.waitForEvent("close");
+    await boss.getByRole("button", { name: "Close the projector" }).click();
+    await closed;
+    await boss.getByRole("button", { name: "Show on a projector" }).waitFor();
     await boss.waitForTimeout(600);
     await shot(boss, "12-stage");
     await boss.getByRole("link", { name: "Exit" }).click();
@@ -478,6 +495,18 @@ try {
     await shot(bob.page, "18-handover");
     await pc.getByRole("link", { name: "Progress" }).click();
     await pc.getByRole("link", { name: "6th Rondebosch, Theme dress-up: started" }).waitFor();
+  });
+  await step("the start page of the scoring PC tells how things are", async () => {
+    // Whatever comes from this computer counts as the PC itself, so there is no phone in the list.
+    await pc.goto(`${hub.base}/app`);
+    const state = pc.getByLabel("Scoring PC", { exact: true });
+    await state.getByText("0 connected").or(state.getByText("No network")).waitFor();
+    await state.getByText("Not in step").waitFor({ timeout: 40_000 }); // the website was stopped above
+    await pc.getByRole("heading", { name: "Automatic backups" }).waitFor();
+    assert.equal(await pc.getByRole("button", { name: "Choose…" }).count(), 0, "a browser cannot choose folders");
+    await pc.getByRole("button", { name: "Back up now" }).click();
+    await state.getByText("Checked just now").waitFor();
+    await shot(pc, "19-scoring-pc");
   });
 
   assert.deepEqual(errors, []);

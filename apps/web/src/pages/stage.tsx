@@ -2,33 +2,15 @@ import { formatPoints } from "@trophybase/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ordinal, plural } from "../lib/format.ts";
-import { useComp, useResults } from "../lib/hooks.ts";
+import { useComp, useResults, useTask } from "../lib/hooks.ts";
+import { inApp } from "../lib/place.ts";
+import { closeProjector, useProjector, useSlide, type Slide } from "../lib/projector.ts";
 import { Button, TeamNumber } from "../ui.tsx";
 
-type Slide = { trophy: number; shown: number };
+type Step = { trophy: number; shown: number };
 
-/** Full screen for the closing parade: one press reveals the next place, last to first. */
-export function StagePage() {
-  const state = useComp();
-  const live = useResults();
-  // A late mark must not change what is on the screen halfway through the ceremony.
-  const [results] = useState(live);
-  const [scores, setScores] = useState(false);
-  const [at, setAt] = useState(0);
-  // Overall trophies are what everyone is waiting for, so they come last.
-  const trophies = useMemo(() => [...results.trophies].sort((a, b) => Number(!!a.trophy.overall) - Number(!!b.trophy.overall)), [results]);
-  const winners = trophies.map((t) => t.rows.filter((r) => r.place <= t.trophy.places && r.total > 0));
-  const slides = useMemo(
-    () =>
-      trophies.flatMap((_, trophy): Slide[] => {
-        const places = [...new Set(winners[trophy]!.map((r) => r.place))];
-        return Array.from({ length: places.length + 1 }, (_, shown) => ({ trophy, shown }));
-      }),
-    [trophies],
-  );
-  const missing = trophies.reduce((n, t) => n + t.rows.reduce((m, r) => m + r.missing.length, 0), 0);
-  const go = (by: number) => setAt((i) => Math.min(slides.length - 1, Math.max(0, i + by)));
-
+/** Space, arrows and the buttons of a presenter's remote. */
+function useKeys(go: (by: number) => void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ([" ", "ArrowRight", "PageDown", "Enter"].includes(e.key)) go(1);
@@ -38,10 +20,66 @@ export function StagePage() {
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [slides]);
+  }, [go]);
+}
 
-  const slide = slides[at];
-  if (!slide) {
+const toggleFullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+
+/** Full screen for the closing parade: one press reveals the next place, last to first. */
+export function StagePage() {
+  const state = useComp();
+  const live = useResults();
+  // A late mark must not change what is on the screen halfway through the ceremony.
+  const [results] = useState(live);
+  const [scores, setScores] = useState(false);
+  const [at, setAt] = useState(0);
+  const task = useTask();
+  // Overall trophies are what everyone is waiting for, so they come last.
+  const trophies = useMemo(() => [...results.trophies].sort((a, b) => Number(!!a.trophy.overall) - Number(!!b.trophy.overall)), [results]);
+  const winners = useMemo(() => trophies.map((t) => t.rows.filter((r) => r.place <= t.trophy.places && r.total > 0)), [trophies]);
+  const steps = useMemo(
+    () =>
+      trophies.flatMap((_, trophy): Step[] => {
+        const places = [...new Set(winners[trophy]!.map((r) => r.place))];
+        return Array.from({ length: places.length + 1 }, (_, shown) => ({ trophy, shown }));
+      }),
+    [trophies],
+  );
+  const missing = trophies.reduce((n, t) => n + t.rows.reduce((m, r) => m + r.missing.length, 0), 0);
+  const go = useMemo(() => (by: number) => setAt((i) => Math.min(steps.length - 1, Math.max(0, i + by))), [steps]);
+  useKeys(go);
+
+  const draw = ({ trophy, shown }: Step): Slide => {
+    const t = trophies[trophy]!;
+    const rows = winners[trophy]!;
+    const places = [...new Set(rows.map((r) => r.place))].sort((a, b) => b - a);
+    const division = state.divisions.find((d) => d.id === t.trophy.divisionId)?.name;
+    return {
+      comp: state.settings.name,
+      accent: state.settings.accent ?? null,
+      title: t.trophy.name,
+      sub: [t.trophy.description, division].filter(Boolean).join(" · "),
+      places: places
+        .slice(0, shown)
+        .reverse()
+        .map((place) => ({
+          place,
+          label: place === 1 ? "Winner" : ordinal(place),
+          rows: rows
+            .filter((r) => r.place === place)
+            .map((r) => {
+              const team = state.teams.find((x) => x.id === r.teamId)!;
+              return { id: r.teamId, number: team.number, name: team.name, points: scores ? formatPoints(r.total, state.settings.decimals) : null };
+            }),
+        })),
+      nothing: !places.length && shown === 0,
+    };
+  };
+  const step = steps[at];
+  const slide = step ? draw(step) : null;
+  const projector = useProjector(slide, go);
+
+  if (!step || !slide) {
     return (
       <main className="stage">
         <h1>No trophies yet</h1>
@@ -51,52 +89,98 @@ export function StagePage() {
       </main>
     );
   }
-  const t = trophies[slide.trophy]!;
-  const places = [...new Set(winners[slide.trophy]!.map((r) => r.place))].sort((a, b) => b - a);
-  const visible = new Set(places.slice(0, slide.shown));
-  const division = state.divisions.find((d) => d.id === t.trophy.divisionId)?.name;
+  const hint = () => {
+    if (task.error) return task.error;
+    if (at === 0 && missing) return `Careful: ${plural(missing, "sheet is", "sheets are")} outstanding`;
+    if (!projector.shown) return "Space or click for the next place";
+    // The audience looks at the other screen, so whoever announces may know what is coming.
+    const next = steps[at + 1];
+    if (!next) return "That was the last one";
+    const coming = draw(next);
+    const place = coming.places[0];
+    return place && next.trophy === step.trophy ? `Next: ${place.label}, ${place.rows.map((r) => `${r.number} ${r.name}`).join(" and ")}` : `Next: ${coming.title}`;
+  };
   return (
-    <main className="stage" style={state.settings.accent ? ({ "--comp": state.settings.accent } as object) : undefined} onClick={() => go(1)}>
-      <p className="stage-sub">{state.settings.name}</p>
-      <h1>{t.trophy.name}</h1>
-      <p className="stage-sub">{[t.trophy.description, division].filter(Boolean).join(" · ") || " "}</p>
-      <div aria-live="polite">
-        {[...places].reverse().map((place) =>
-          visible.has(place) ? (
-            <div key={place} style={{ margin: "2vh 0" }}>
-              <div className="stage-place">{place === 1 ? "Winner" : ordinal(place)}</div>
-              {winners[slide.trophy]!.filter((r) => r.place === place).map((r) => {
-                const team = state.teams.find((x) => x.id === r.teamId)!;
-                return (
-                  <div key={r.teamId} className={`stage-row ${place === 1 ? "stage-first" : ""}`}>
-                    <TeamNumber n={team.number} />
-                    {team.name}
-                    {scores ? <span style={{ opacity: 0.7 }}>{formatPoints(r.total, state.settings.decimals)}</span> : null}
-                  </div>
-                );
-              })}
-            </div>
-          ) : null,
-        )}
-        {!places.length && slide.shown === 0 ? <p className="stage-sub">No results yet</p> : null}
-      </div>
+    <main className="stage" style={slide.accent ? ({ "--comp": slide.accent } as object) : undefined} onClick={() => go(1)}>
+      <SlideView slide={slide} />
       <div className="stage-foot" onClick={(e) => e.stopPropagation()}>
         <span className="row">
           <Link className="btn btn-small" href="/results">
             Exit
           </Link>
-          <Button className="btn-small" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>
+          <Button className="btn-small" onClick={toggleFullScreen}>
             Full screen
+          </Button>
+          <Button className="btn-small" disabled={task.busy} onClick={() => (projector.shown ? projector.close() : void task.run(projector.open))}>
+            {projector.shown ? "Close the projector" : "Show on a projector"}
           </Button>
           <Button className="btn-small" onClick={() => setScores(!scores)}>
             {scores ? "Hide points" : "Show points"}
           </Button>
         </span>
-        <span>{at === 0 && missing ? `Careful: ${plural(missing, "sheet is", "sheets are")} outstanding` : "Space or click for the next place"}</span>
+        <span role="status">{hint()}</span>
         <span>
-          {slide.trophy + 1} / {trophies.length}
+          {step.trophy + 1} / {trophies.length}
         </span>
       </div>
+    </main>
+  );
+}
+
+function SlideView({ slide }: { slide: Slide }) {
+  return (
+    <>
+      <p className="stage-sub">{slide.comp}</p>
+      <h1>{slide.title}</h1>
+      <p className="stage-sub">{slide.sub || " "}</p>
+      <div aria-live="polite">
+        {slide.places.map((p) => (
+          <div key={`${slide.title} ${p.place}`} style={{ margin: "2vh 0" }}>
+            <div className="stage-place">{p.label}</div>
+            {p.rows.map((r) => (
+              <div key={r.id} className={`stage-row ${p.place === 1 ? "stage-first" : ""}`}>
+                <TeamNumber n={r.number} />
+                {r.name}
+                {r.points !== null ? <span style={{ opacity: 0.7 }}>{r.points}</span> : null}
+              </div>
+            ))}
+          </div>
+        ))}
+        {slide.nothing ? <p className="stage-sub">No results yet</p> : null}
+      </div>
+    </>
+  );
+}
+
+/** The second window. It repeats the slide and nothing else, so no control is ever on the big screen. */
+export function ProjectorPage() {
+  const { slide, go } = useSlide();
+  const [full, setFull] = useState(inApp);
+  useEffect(() => {
+    document.title = "Prize-giving";
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && inApp) closeProjector();
+    };
+    const changed = () => setFull(inApp || !!document.fullscreenElement);
+    addEventListener("keydown", key);
+    document.addEventListener("fullscreenchange", changed);
+    return () => {
+      removeEventListener("keydown", key);
+      document.removeEventListener("fullscreenchange", changed);
+    };
+  }, []);
+  useKeys(go);
+  return (
+    <main className="stage" style={{ ...(slide?.accent ? { "--comp": slide.accent } : {}), cursor: full ? "none" : undefined } as object} onClick={() => go(1)}>
+      {slide ? <SlideView slide={slide} /> : <p className="stage-sub">Open Prize-giving in the other window</p>}
+      {full ? null : (
+        <div className="stage-foot" onClick={(e) => e.stopPropagation()}>
+          <span>Move this window to the projector first.</span>
+          <Button className="btn-small" onClick={toggleFullScreen}>
+            Full screen
+          </Button>
+        </div>
+      )}
     </main>
   );
 }

@@ -184,6 +184,26 @@ test("a competition weekend where everything goes wrong", { timeout: 300_000 }, 
     assert.equal(spoofed, 403);
   });
 
+  await t.test("the PC knows which devices are in touch, and forgets those that signed out", async () => {
+    const devices = async () => (await local("info")).body.comps.find((c: any) => c.code === code).devices;
+    const count = (await devices()).length;
+    const jen = await Device.login(hub.base, code, "jen", PASSWORD);
+    const { token, compId } = jen.session;
+    await call(hub.base, `/api/c/${compId}/sync`, { token, body: { cursor: "", events: [] }, headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" } });
+    const phone = async () => (await devices()).find((d: any) => d.kind === "iPhone");
+    assert.equal((await phone()).online, false);
+    const socket = new WebSocket(`${hub.base.replace("http", "ws")}/api/c/${compId}/ws`, ["trophybase", token]);
+    await until("the phone to count as connected", async () => (await phone()).online);
+    socket.close();
+    await until("the phone to count as gone", async () => !(await phone()).online);
+    await call(hub.base, `/api/c/${compId}/logout`, { token, body: {} });
+    assert.equal((await devices()).length, count);
+  });
+
+  await t.test("without a window of its own the hub says so", async () => {
+    for (const [path, body] of [["folder", {}], ["projector", { open: true }], ["menu", { id: "quit" }]] as const) assert.equal((await local(path, body)).status, 400);
+  });
+
   const accdb = process.env.ACCDB;
   const skip = accdb && existsSync(accdb) ? false : "set ACCDB to an .accdb file";
   await t.test("an old Access database can be read", { skip }, async () => {

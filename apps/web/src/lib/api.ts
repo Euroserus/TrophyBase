@@ -79,6 +79,16 @@ export interface CloudStatus {
   upToDate: boolean;
 }
 
+export interface HubDevice {
+  name: string;
+  /** "iPhone", "Windows PC" */
+  kind: string;
+  /** On the scoring PC itself. */
+  here: boolean;
+  online: boolean;
+  seen: number;
+}
+
 export interface HubInfo {
   addresses: string[];
   dataDir: string;
@@ -86,12 +96,17 @@ export interface HubInfo {
   extraBackupDir: string | null;
   backupError: string | null;
   lastBackup: number | null;
-  comps: { id: Id; code: string; name: string; cloud: CloudStatus | null }[];
+  comps: { id: Id; code: string; name: string; cloud: CloudStatus | null; devices: HubDevice[] }[];
 }
 
 /** Controls that only work in a browser or window on the scoring PC itself. */
 export function hub<T = HubInfo>(path: string, body?: unknown): Promise<T> {
   return api<T>(`/hub/${path}`, { body, timeout: 180_000 });
+}
+
+/** Asks for a folder in the usual window for that. Only in the desktop app, and people may take their time. */
+export async function pickFolder(): Promise<string | null> {
+  return (await api<{ folder: string | null }>("/hub/folder", { body: {}, timeout: 3_600_000 })).folder;
 }
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");

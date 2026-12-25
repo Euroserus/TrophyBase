@@ -6,9 +6,11 @@ import { hub, serverInfo, type HubHealth } from "../lib/api.ts";
 import { forgetSession, savedSessions, unsentCount, type SavedSession } from "../lib/db.ts";
 import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
+import { atScoringPc } from "../lib/place.ts";
 import { Support } from "../lib/support.tsx";
 import { Button, Confirm, Empty, Input, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
+import { PcOverview } from "./pc.tsx";
 
 export function StartPage() {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
@@ -25,6 +27,75 @@ export function StartPage() {
   const mayCreate = server?.kind === "cloud" || server?.local;
   const joined = new Set(sessions?.map((s) => s.code));
   const others = server?.comps?.filter((c) => !joined.has(c.code)) ?? [];
+
+  const lists = (
+    <>
+      {sessions?.length ? (
+        <section className="stack">
+          <h2>Your competitions</h2>
+          <ul className="list">
+            {sessions.map((s) => (
+              <SessionRow key={s.sid} session={s} onGone={load} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {account?.status === "approved" && sessions ? <Online key={account.id} here={new Set(sessions.map((s) => s.compId))} /> : null}
+
+      {others.length ? (
+        <section className="stack">
+          <h2>On this scoring PC</h2>
+          <ul className="list">
+            {others.map((c) => (
+              <li key={c.code}>
+                <Link className="item" href={`/join/${c.code}`}>
+                  <span className="item-main">
+                    <strong>{c.name}</strong>
+                    <span>{c.code}</span>
+                  </span>
+                  <span className="btn btn-small">Sign in</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+  // The scoring PC does without this: everything on it is in the lists already.
+  const join = (
+    <section className="panel stack">
+      <h2>Join a competition</h2>
+      <p className="soft">Scan the QR code on your judge badge with your phone's camera, or type the competition code.</p>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (code.trim()) go(`/join/${code.trim().toUpperCase()}`);
+        }}
+      >
+        <div className="grow">
+          <Input className="input code-input" aria-label="Competition code" placeholder="CODE" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} value={code} onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, ""))} />
+        </div>
+        <Button kind="main" big type="submit" disabled={code.length < 3}>
+          Join
+        </Button>
+      </form>
+    </section>
+  );
+  const create = mayCreate ? (
+    <section className="panel stack">
+      <h2>Run a competition</h2>
+      <p className="soft">Start from Kon-Tiki, Beaver Rose, Gordon Shield or an old Access file, then change anything you like.</p>
+      <div className="row">
+        <Link className="btn btn-main" href="/new">
+          New competition
+        </Link>
+        {server?.local ? <LocalTools onDone={() => location.reload()} /> : null}
+      </div>
+    </section>
+  ) : null;
 
   return (
     <>
@@ -43,69 +114,18 @@ export function StartPage() {
           <Notice kind="bad">This browser cannot store marks, probably because it is in private mode. Open TrophyBase in a normal window before scoring.</Notice>
         ) : null}
 
-        {sessions?.length ? (
-          <section className="stack">
-            <h2>Your competitions</h2>
-            <ul className="list">
-              {sessions.map((s) => (
-                <SessionRow key={s.sid} session={s} onGone={load} />
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {account?.status === "approved" && sessions ? <Online key={account.id} here={new Set(sessions.map((s) => s.compId))} /> : null}
-
-        {others.length ? (
-          <section className="stack">
-            <h2>On this scoring PC</h2>
-            <ul className="list">
-              {others.map((c) => (
-                <li key={c.code}>
-                  <Link className="item" href={`/join/${c.code}`}>
-                    <span className="item-main">
-                      <strong>{c.name}</strong>
-                      <span>{c.code}</span>
-                    </span>
-                    <span className="btn btn-small">Sign in</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        <section className="panel stack">
-          <h2>Join a competition</h2>
-          <p className="soft">Scan the QR code on your judge badge with your phone's camera, or type the competition code.</p>
-          <form
-            className="row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (code.trim()) go(`/join/${code.trim().toUpperCase()}`);
-            }}
-          >
-            <div className="grow">
-              <Input className="input code-input" aria-label="Competition code" placeholder="CODE" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={12} value={code} onChange={(e) => setCode(e.target.value.replace(/[^a-z0-9]/gi, ""))} />
-            </div>
-            <Button kind="main" big type="submit" disabled={code.length < 3}>
-              Join
-            </Button>
-          </form>
-        </section>
-
-        {mayCreate ? (
-          <section className="panel stack">
-            <h2>Run a competition</h2>
-            <p className="soft">Start from Kon-Tiki, Beaver Rose, Gordon Shield or an old Access file, then change anything you like.</p>
-            <div className="row">
-              <Link className="btn btn-main" href="/new">
-                New competition
-              </Link>
-              {server?.local ? <LocalTools onDone={() => location.reload()} /> : null}
-            </div>
-          </section>
-        ) : null}
+        {(server?.local ?? atScoringPc) ? (
+          <PcOverview>
+            {lists}
+            {create}
+          </PcOverview>
+        ) : (
+          <>
+            {lists}
+            {join}
+            {create}
+          </>
+        )}
         {sessions && !sessions.length && !server ? <Empty title="No connection">Connect to the internet or the venue Wi-Fi to sign in for the first time.</Empty> : null}
         <p className="small soft">
           <Support />

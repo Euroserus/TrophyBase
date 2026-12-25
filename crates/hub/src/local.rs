@@ -29,6 +29,9 @@ pub fn router(hub: Arc<Hub>) -> Router<Arc<Hub>> {
         .route("/backup", post(back_up))
         .route("/restore", post(restore))
         .route("/access", post(access))
+        .route("/folder", post(folder))
+        .route("/projector", post(projector))
+        .route("/menu", post(menu))
         .nest("/account", account::router())
         .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
         .route_layer(middleware::from_fn_with_state(hub, only_this_pc))
@@ -176,6 +179,33 @@ async fn restore(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
     comp.store().replicate("", events)?;
     comp.announce();
     Ok(Json(json!({ "compId": id, "code": comp.code, "events": events.len() - unreadable, "unreadable": unreadable })))
+}
+
+fn no_window() -> ApiError {
+    bad("This only works in the TrophyBase app itself.")
+}
+
+/// Let the person choose a folder in the usual window for that. Null when they changed their mind.
+async fn folder(State(hub): State<Arc<Hub>>) -> Answer {
+    let shell = hub.shell.clone().ok_or_else(no_window)?;
+    let chosen = tokio::task::spawn_blocking(move || shell.pick_folder()).await.unwrap_or(None);
+    Ok(Json(json!({ "folder": chosen.map(|p| p.display().to_string()) })))
+}
+
+/// The second window for prize-giving.
+async fn projector(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
+    let open = body(&raw)?["open"] == json!(true);
+    let shell = hub.shell.clone().ok_or_else(no_window)?;
+    let _ = tokio::task::spawn_blocking(move || shell.projector(open)).await;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// A key press that belongs to the menu of the program.
+async fn menu(State(hub): State<Arc<Hub>>, raw: Bytes) -> Answer {
+    let id = text(&body(&raw)?, "id");
+    let shell = hub.shell.clone().ok_or_else(no_window)?;
+    let _ = tokio::task::spawn_blocking(move || shell.menu(&id)).await;
+    Ok(Json(json!({ "ok": true })))
 }
 
 async fn access(raw: Bytes) -> Answer {

@@ -11,6 +11,7 @@ import { StartPage } from "./pages/start.tsx";
 import { Button, Empty, Notice } from "./ui.tsx";
 
 const LandingPage = lazy(() => import("./pages/landing.tsx").then((m) => ({ default: m.LandingPage })));
+const ProjectorPage = lazy(() => import("./pages/stage.tsx").then((m) => ({ default: m.ProjectorPage })));
 const AdminPage = lazy(() => import("./pages/admin.tsx").then((m) => ({ default: m.AdminPage })));
 const account = () => import("./pages/account.tsx");
 const AccountPage = lazy(() => account().then((m) => ({ default: m.AccountPage })));
@@ -39,6 +40,7 @@ export function App() {
         <Route path="/join/:code?">{(p) => <JoinPage code={p.code} />}</Route>
         <Route path="/handover" component={HandoverPage} />
         <Route path="/new" component={NewPage} />
+        <Route path="/projector" component={ProjectorPage} />
         <Route path="/r/:code">{(p) => <PublicPage code={p.code} />}</Route>
         <Route path="/c/:sid/*?">{(p) => <CompPage key={p.sid} sid={decodeURIComponent(p.sid)} />}</Route>
         <Route>

@@ -7,6 +7,7 @@ mod account;
 mod api;
 mod backup;
 mod cloud;
+mod devices;
 mod local;
 mod permissions;
 mod secrets;
@@ -38,6 +39,7 @@ pub(crate) struct Comp {
     /// Wakes the cloud link.
     pub push: Notify,
     pub link: Mutex<Option<cloud::Link>>,
+    pub devices: devices::Devices,
     /// Sequence number covered by the newest backup file.
     pub backed_up: Mutex<i64>,
 }
@@ -54,7 +56,18 @@ impl Comp {
     }
 }
 
+/// What only a program with windows of its own can do for the pages. The hub also runs without one.
+pub trait Shell: Send + Sync {
+    /// Waits until the person has chosen.
+    fn pick_folder(&self) -> Option<PathBuf>;
+    /// Show the page /projector on another screen, or put it away.
+    fn projector(&self, open: bool);
+    /// Do what the menu item with this name does.
+    fn menu(&self, id: &str);
+}
+
 pub(crate) struct Hub {
+    pub shell: Option<Arc<dyn Shell>>,
     pub data: PathBuf,
     pub port: u16,
     pub http: reqwest::Client,
@@ -66,7 +79,7 @@ pub(crate) struct Hub {
 }
 
 impl Hub {
-    fn open(data: PathBuf, port: u16) -> io::Result<Arc<Hub>> {
+    fn open(data: PathBuf, port: u16, shell: Option<Arc<dyn Shell>>) -> io::Result<Arc<Hub>> {
         std::fs::create_dir_all(data.join("competitions"))?;
         let db = Connection::open(data.join("hub.db")).map_err(io::Error::other)?;
         db.execute_batch(
@@ -77,6 +90,7 @@ impl Hub {
         )
         .map_err(io::Error::other)?;
         let hub = Arc::new(Hub {
+            shell,
             data,
             port,
             http: reqwest::Client::builder()
@@ -117,6 +131,7 @@ impl Hub {
             changed: broadcast::channel(16).0,
             push: Notify::new(),
             link: Mutex::new(None),
+            devices: devices::Devices::default(),
             backed_up: Mutex::new(0),
         });
         *comp.link.lock().unwrap() = cloud::Link::load(&comp.store())?;
@@ -195,12 +210,16 @@ impl Hub {
             "backupError": self.setting("backupError").filter(|e| !e.is_empty()),
             "lastBackup": self.setting("lastBackup").and_then(|t| t.parse::<i64>().ok()),
             "comps": self.all().iter().map(|c| {
-                let (name, seq) = { let s = c.store(); (s.name().unwrap_or_default(), s.max_seq().unwrap_or(0)) };
+                let (name, seq, devices) = {
+                    let s = c.store();
+                    (s.name().unwrap_or_default(), s.max_seq().unwrap_or(0), c.devices.describe(&s))
+                };
                 json!({
                     "id": c.id,
                     "code": c.code,
                     "name": name,
                     "cloud": c.link.lock().unwrap().as_ref().map(|l| l.describe(seq)),
+                    "devices": devices,
                 })
             }).collect::<Vec<_>>(),
         })
@@ -222,10 +241,15 @@ impl Running {
     pub fn back_up_now(&self) {
         backup::all(&self.hub);
     }
+
+    /// Phones and other computers connected at this moment.
+    pub fn devices(&self) -> usize {
+        self.hub.all().iter().map(|c| c.devices.others_online()).sum()
+    }
 }
 
 /// Start serving on every network interface. Tries the next few ports if the first is taken.
-pub async fn start(data: PathBuf, port: u16) -> io::Result<Running> {
+pub async fn start(data: PathBuf, port: u16, shell: Option<Arc<dyn Shell>>) -> io::Result<Running> {
     let mut listener = Err(io::Error::other("no port tried"));
     for p in port..port.saturating_add(10) {
         listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], p))).await;
@@ -235,7 +259,7 @@ pub async fn start(data: PathBuf, port: u16) -> io::Result<Running> {
     }
     let listener = listener?;
     let port = listener.local_addr()?.port();
-    let hub = Hub::open(data, port)?;
+    let hub = Hub::open(data, port, shell)?;
     tokio::spawn(backup::keep_backed_up(Arc::downgrade(&hub)));
     let app = api::router(hub.clone()).into_make_service_with_connect_info::<SocketAddr>();
     let server = tokio::spawn(async move { axum::serve(listener, app).await });

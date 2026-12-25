@@ -1,12 +1,13 @@
 import { REASONS, type Backup, type Outbox } from "@trophybase/core";
 import { useEffect, useState } from "react";
 import { siteName, useHubAccount } from "../lib/account.ts";
-import { hub, serverInfo, type CloudStatus, type HubHealth, type HubInfo } from "../lib/api.ts";
+import { hub, serverInfo, type CloudStatus, type HubHealth } from "../lib/api.ts";
 import { ago, clock, download, fileStamp, plural } from "../lib/format.ts";
 import { handoverLink, pcAddress } from "../lib/handover.ts";
 import { useAccess, useClient, useComp, useNow, usePreference, useStatus, useTask } from "../lib/hooks.ts";
-import { Button, Confirm, Field, Input, Notice, PickFile, Problem, Qr } from "../ui.tsx";
+import { Button, Confirm, Field, Input, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
+import { Backups, PhoneAddress, useHubInfo } from "./pc.tsx";
 import { describeData, describeKey } from "./progress.tsx";
 
 export function SafetyPage() {
@@ -193,74 +194,15 @@ function HandOver() {
 function ThisPc() {
   const client = useClient();
   const access = useAccess();
-  const now = useNow();
-  const [info, setInfo] = useState<HubInfo | null>(null);
-  const [folder, setFolder] = useState<string | null>(null);
-  const [picked, setPicked] = useState(0);
-  const task = useTask();
-  const load = () => hub("info").then(setInfo, () => {});
-  useEffect(() => {
-    void load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, []);
+  const { info, setInfo, load } = useHubInfo();
   if (!info) return null;
   const { compId, code } = client.session;
   const cloud = info.comps.find((c) => c.id === compId)?.cloud;
-  const address = info.addresses[Math.min(picked, info.addresses.length - 1)];
   return (
     <>
-      <section className="panel stack">
-        <h2>Phones at the venue</h2>
-        {address ? (
-          <div className="row" style={{ alignItems: "flex-start", gap: "1.25rem" }}>
-            <Qr text={`${address}/join/${code}`} size={170} />
-            <div className="stack-s ac-room">
-              <p>Phones on the same Wi-Fi, or on this PC's hotspot, can score without internet. Scan this, or open:</p>
-              <strong className="ac-url" style={{ fontSize: "1.25rem" }}>{address}</strong>
-              {info.addresses.length > 1 ? (
-                <Button className="btn-small" onClick={() => setPicked((picked + 1) % info.addresses.length)}>
-                  Not working? Try another address ({picked + 1} of {info.addresses.length})
-                </Button>
-              ) : null}
-              <p className="small soft">Opened this way, a phone has to stay in range of this PC to open the app again. Judges who walk further should sign in on the cloud address before the event instead: that copy opens anywhere.</p>
-            </div>
-          </div>
-        ) : (
-          <Notice kind="warn">This PC is not on any network. Join a Wi-Fi network or switch on its mobile hotspot.</Notice>
-        )}
-      </section>
-
+      <PhoneAddress addresses={info.addresses} path={`/join/${code}`} />
       <CloudCopy compId={compId} me={access.me.id} cloud={cloud ?? null} owner={access.at("owner")} onChange={load} />
-
-      <section className="panel stack">
-        <h2>Automatic backups</h2>
-        {info.backupError ? <Notice kind="bad">The last backup failed. {info.backupError}</Notice> : null}
-        <p>
-          A complete copy is written every two minutes while marks are coming in, to <code>{info.backupDir}</code>. Last checked {ago(info.lastBackup, now)}.
-        </p>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void task.run(async () => setInfo(await hub("settings", { extraBackupDir: folder ?? info.extraBackupDir ?? "" }))).then((ok) => ok && setFolder(null));
-          }}
-        >
-          <div className="ac-room">
-            <Field label="Also copy to this folder" hint="A OneDrive or Google Drive folder, or a USB stick. If this PC dies, that copy survives.">
-              <Input value={folder ?? info.extraBackupDir ?? ""} placeholder="C:\Users\you\OneDrive\Scouts" onChange={(e) => setFolder(e.target.value)} />
-            </Field>
-          </div>
-          <Button type="submit" disabled={task.busy || folder === null}>
-            Save folder
-          </Button>
-          <Button disabled={task.busy} onClick={() => void task.run(async () => setInfo(await hub("backup", {})))}>
-            Back up now
-          </Button>
-        </form>
-        <Problem>{task.error}</Problem>
-      </section>
-
+      <Backups info={info} onChange={setInfo} />
     </>
   );
 }

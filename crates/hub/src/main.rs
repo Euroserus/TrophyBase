@@ -17,7 +17,7 @@ async fn main() -> std::io::Result<()> {
             }
         }
     }
-    let running = trophybase_hub::start(data, port).await?;
+    let running = trophybase_hub::start(data, port, None).await?;
     println!("TrophyBase is running at http://localhost:{}", running.port);
     tokio::signal::ctrl_c().await?;
     running.back_up_now();

@@ -25,23 +25,24 @@ On the scoring PC, also:
 
 - Set a second backup folder (Backup → Automatic backups) and check that a file appears in it.
 - Open the app once on the network you will use. Windows asks whether to allow it: **allow private and public networks**, or phones cannot connect.
-- Keep the PC plugged in and TrophyBase open.
+- Keep the PC plugged in and TrophyBase running. Closing the window is fine: it carries on, with an icon near the clock. Only **Quit** stops it.
 - Take any update it offers now. During the weekend, choose Later: updating restarts the app.
 
 ## During the weekend
 
 - The button at the top right is what matters. **All sent** means the server has everything from this device. **Offline, 12 kept here** means 12 marks are safe on this device and waiting.
+- On the scoring PC, the **start page** (click the logo) shows which phones are connected, whether backups work, and whether the website is in step.
 - **Progress** shows which sheets are missing. A red number there means two people gave different marks for the same thing: pick the right one.
 - Lock an activity once its marks are final (Set up → Activities). If a phone turns up later with marks for it, they are held on the Progress page for an admin to accept or leave out.
 
 ### A phone cannot get online
 
-1. Near the scoring PC's Wi-Fi or hotspot: on the phone, open Backup → **Hand over to the scoring PC** and type the address shown on the PC's Backup page.
+1. Near the scoring PC's Wi-Fi or hotspot: on the phone, open Backup → **Hand over to the scoring PC** and type the address shown on the PC's start page.
 2. No network at all: Backup → **Save my marks to a file**, send the file by any means, and load it on a scorer's device under **Marks from another device**.
 
 ### Phones on the PC's own address
 
-Phones can also open the PC's address directly (scan the code on its Backup page). This needs no internet ever, but browsers do not fully install an app from such an address. Marks are still kept on the phone, but the page may not reopen until it is back in range of the PC. For judges who walk far, use the website.
+Phones can also open the PC's address directly (scan the code on its start page). This needs no internet ever, but browsers do not fully install an app from such an address. Marks are still kept on the phone, but the page may not reopen until it is back in range of the PC. For judges who walk far, use the website.
 
 ## When something breaks
 
@@ -58,6 +59,6 @@ Phones can also open the PC's address directly (scan the code on its Backup page
 1. Check that Progress says 100% and there is nothing to settle.
 2. Freeze marks (Set up → Details).
 3. Print or save as PDF: standings, winners, and a score sheet for each team. Results → Export gives the same tables for Excel.
-4. **Prize-giving** (Results) reveals each trophy from last place to first, one key press at a time.
+4. **Prize-giving** (Results) reveals each trophy from last place to first, one key press at a time. **Show on a projector** puts it on the second screen, and tells you on your own what comes next. Set the screens to extend, not duplicate.
 5. **Publish** makes the standings you choose public at a link. Nothing is public before that.
 6. Download a complete backup and keep it.
