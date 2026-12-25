@@ -4,7 +4,7 @@ import { Link, Redirect, useLocation, useSearch } from "wouter";
 import { accountCall, appDownload, changeAccount, openOnline, refreshAccount, safeNext, signOut, tidyUserCode, useAccount, useLoad, type AccountView } from "../lib/account.ts";
 import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
-import { Button, Confirm, Field, Input, Notice, PageHead, Problem, Section, Textarea } from "../ui.tsx";
+import { Button, Confirm, Field, Fold, Input, Notice, PageHead, Problem, Section, Textarea } from "../ui.tsx";
 import "./account.css";
 
 /* Shared pieces */
@@ -312,7 +312,7 @@ function Mine({ account, google, mail }: { account: Account; google: boolean; ma
   return (
     <>
       <AccountTop>
-        <Button className="ac-ghost" disabled={task.busy} onClick={() => void task.run(signOut)}>
+        <Button icon="signOut" className="ac-ghost" disabled={task.busy} onClick={() => void task.run(signOut)}>
           Sign out
         </Button>
       </AccountTop>
@@ -328,11 +328,13 @@ function Mine({ account, google, mail }: { account: Account; google: boolean; ma
           </section>
         ) : null}
         {account.status === "approved" ? <Comps /> : null}
+        <Fold icon="user" title="Your details" status="Name, password and linked PCs" open={account.status === "pending"}>
         <div className="sections">
           <Profile account={account} hint={mail ? "Open the link we sent you to confirm it is yours." : google ? "Not confirmed. If you continue with Google, that takes the place of your password." : "Not confirmed."} />
           <Password account={account} />
           <Devices />
         </div>
+        </Fold>
         {account.admin ? null : <SetupKey />}
       </main>
     </>

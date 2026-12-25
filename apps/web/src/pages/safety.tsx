@@ -5,7 +5,7 @@ import { hub, serverInfo, type CloudStatus, type HubHealth } from "../lib/api.ts
 import { ago, clock, download, fileStamp, plural } from "../lib/format.ts";
 import { handoverLink, pcAddress } from "../lib/handover.ts";
 import { useAccess, useClient, useComp, useNow, usePreference, useStatus, useTask } from "../lib/hooks.ts";
-import { Button, Confirm, Field, Input, Notice, PickFile, Problem } from "../ui.tsx";
+import { Button, Confirm, Field, Fold, Input, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
 import { Backups, PhoneAddress, useHubInfo } from "./pc.tsx";
 import { describeData, describeKey } from "./progress.tsx";
@@ -23,6 +23,7 @@ export function SafetyPage() {
   }, [status.phase]);
   const { code } = client.session;
   const refused = status.refused.length;
+  const stuck = status.waiting > 0 && (status.phase === "offline" || status.phase === "trouble");
 
   const saveMarks = (everything: boolean) =>
     task.run(async () => {
@@ -44,24 +45,30 @@ export function SafetyPage() {
           Last in contact {ago(status.lastSync, now)}. {status.phase !== "synced" ? status.message : ""}
         </p>
         <div className="row">
-          <Button kind="main" onClick={() => void client.syncNow()}>
+          <Button kind={status.waiting ? "main" : "plain"} icon="refresh" onClick={() => void client.syncNow()}>
             Send and fetch now
           </Button>
-          {access.at("judge") ? (
-            <Button disabled={task.busy} onClick={() => void saveMarks(!status.waiting && !refused)}>
-              Save my marks to a file
-            </Button>
-          ) : null}
         </div>
         <Problem>{task.error}</Problem>
       </section>
 
       {refused ? <Refused /> : null}
-      {access.at("judge") && location.protocol === "https:" ? <HandOver /> : null}
+      <div className="folds">
+      {server?.local ? <ThisPc /> : null}
 
+      {access.at("judge") ? (
+        <Fold icon="phone" title="Move marks without internet" status={stuck ? "For when there is no connection" : "Not needed now"} open={stuck}>
+          {location.protocol === "https:" ? <HandOver /> : null}
+          <h3>Save them to a file</h3>
+          <p className="soft">Send the file by any means. A scorer or department head can load it on their own device.</p>
+          <div>
+            <Button icon="download" disabled={task.busy} onClick={() => void saveMarks(!status.waiting && !refused)}>
+              Save my marks to a file
+            </Button>
+          </div>
       {access.at("head") ? (
-        <section className="panel stack">
-          <h2>Marks from another device</h2>
+        <>
+          <h3>Load somebody else's file</h3>
           <p className="soft">If a phone cannot connect at all, its owner can save their marks to a file. Load it here; each mark keeps the name of the judge who gave it.</p>
           <div>
             <PickFile
@@ -77,20 +84,20 @@ export function SafetyPage() {
             />
           </div>
           {note ? <Notice kind="good">{note}</Notice> : null}
-        </section>
+        </>
+      ) : null}
+        </Fold>
       ) : null}
 
-      {server?.local ? <ThisPc /> : null}
-
       {access.at("admin") ? (
-        <section className="panel stack">
-          <h2>Complete backup</h2>
+        <Fold icon="download" title="Complete backup" status="One file with everything">
           <p className="soft">
             One file with every mark, change and setting. Open it on any scoring PC to carry on from there.
             {access.at("owner") ? " It includes hashed passwords, so keep it private." : " Sign-ins are left out; an owner's backup includes them."}
           </p>
           <div>
             <Button
+              icon="download"
               disabled={task.busy}
               onClick={() =>
                 void task.run(async () => {
@@ -102,11 +109,10 @@ export function SafetyPage() {
               Download a backup
             </Button>
           </div>
-        </section>
+        </Fold>
       ) : null}
 
-      <section className="panel stack">
-        <h2>Your sign-in</h2>
+      <Fold icon="user" title="Your sign-in" status={client.me.name}>
         <p>
           Signed in as {client.me.name} ({client.me.site ? "administrator of the website" : client.me.username}).
         </p>
@@ -122,7 +128,8 @@ export function SafetyPage() {
             </div>
           </div>
         </details>
-      </section>
+      </Fold>
+      </div>
     </main>
   );
 }
@@ -163,8 +170,8 @@ function HandOver() {
   const task = useTask();
   const target = pcAddress(address);
   return (
-    <section className="panel stack">
-      <h2>Hand over to the scoring PC</h2>
+    <>
+      <h3>Hand over to the scoring PC</h3>
       <p className="soft">No internet, but connected to the scoring PC's Wi-Fi or hotspot? Type the address shown on that PC and your marks go straight there.</p>
       <form
         className="row"
@@ -187,7 +194,7 @@ function HandOver() {
         </Button>
       </form>
       <Problem>{task.error}</Problem>
-    </section>
+    </>
   );
 }
 
@@ -195,14 +202,20 @@ function ThisPc() {
   const client = useClient();
   const access = useAccess();
   const { info, setInfo, load } = useHubInfo();
+  const now = useNow();
   if (!info) return null;
   const { compId, code } = client.session;
   const cloud = info.comps.find((c) => c.id === compId)?.cloud;
+  const online = info.comps.find((c) => c.id === compId)?.devices.filter((d) => d.online && !d.here).length ?? 0;
   return (
     <>
-      <PhoneAddress addresses={info.addresses} path={`/join/${code}`} />
+      <Fold icon="phone" title="Phones at the venue" status={!info.addresses.length ? "This PC is not on a network" : online ? `${online} connected` : "Optional"} tone={online ? "good" : undefined}>
+        <PhoneAddress addresses={info.addresses} path={`/join/${code}`} />
+      </Fold>
       <CloudCopy compId={compId} me={access.me.id} cloud={cloud ?? null} owner={access.at("owner")} onChange={load} />
-      <Backups info={info} onChange={setInfo} />
+      <Fold icon="backup" title="Automatic backups" status={info.backupError ? "The last one failed" : info.lastBackup ? `Checked ${ago(info.lastBackup, now)}` : "The first follows shortly"} tone={info.backupError ? "bad" : info.lastBackup ? "good" : undefined} open={!!info.backupError}>
+        <Backups info={info} onChange={setInfo} />
+      </Fold>
     </>
   );
 }
@@ -256,7 +269,7 @@ function CloudCopy({ compId, me, cloud, owner, onChange }: { compId: string; me:
       return (
         <>
           <div>
-            <Button disabled={task.busy || !url.trim()} onClick={() => void task.run(() => start(url.trim()))}>
+            <Button icon="signIn" disabled={task.busy || !url.trim()} onClick={() => void task.run(() => start(url.trim()))}>
               {task.busy ? "Connecting…" : "Sign in to the website"}
             </Button>
           </div>
@@ -271,7 +284,7 @@ function CloudCopy({ compId, me, cloud, owner, onChange }: { compId: string; me:
     if (account.status === "approved")
       return (
         <div>
-          <Button kind="main" onClick={() => setAsking("copy")}>
+          <Button kind="main" icon="sending" onClick={() => setAsking("copy")}>
             Copy to the cloud
           </Button>
         </div>
@@ -292,8 +305,13 @@ function CloudCopy({ compId, me, cloud, owner, onChange }: { compId: string; me:
   };
 
   return (
-    <section className="panel stack">
-      <h2>Cloud copy</h2>
+    <Fold
+      icon="cloud"
+      title="Cloud copy"
+      status={!cloud ? (linked?.waiting ? "Waiting for you to confirm" : "Not used. Everything stays on this PC") : cloud.error ? "Not in step" : cloud.upToDate ? "In step" : "Copying…"}
+      tone={!cloud ? undefined : cloud.error ? "warn" : cloud.upToDate ? "good" : undefined}
+      open={!!cloud?.error || !!linked?.waiting}
+    >
       {!cloud ? (
         <p className="soft">This competition lives only on this PC. That is fine; the backups below still protect it. With a copy on the website, judges can also score from anywhere with a signal.</p>
       ) : cloud.error ? (
@@ -361,7 +379,7 @@ function CloudCopy({ compId, me, cloud, owner, onChange }: { compId: string; me:
           <p>Both copies stay as they are, but marks no longer pass between them. You can connect again later.</p>
         </Confirm>
       ) : null}
-    </section>
+    </Fold>
   );
 }
 

@@ -141,10 +141,10 @@ function Waiting({ account: a, onDone }: { account: AdminAccount; onDone: () => 
         <Problem>{task.error}</Problem>
       </div>
       <div className="row">
-        <Button aria-label={`Block ${a.name}`} disabled={task.busy} onClick={() => decide("blocked")}>
+        <Button icon="close" aria-label={`Block ${a.name}`} disabled={task.busy} onClick={() => decide("blocked")}>
           Block
         </Button>
-        <Button kind="main" aria-label={`Approve ${a.name}`} disabled={task.busy} onClick={() => decide("approved")}>
+        <Button kind="main" icon="check" aria-label={`Approve ${a.name}`} disabled={task.busy} onClick={() => decide("approved")}>
           Approve
         </Button>
       </div>

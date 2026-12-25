@@ -9,17 +9,18 @@
 | No internet at all | Desktop app only. Phones join the PC's Wi-Fi or hotspot, or scorers type in paper sheets. |
 | No wish to use the cloud | Desktop app only, with backups going to a OneDrive folder or USB stick. |
 
-You can move between these later. A competition started on the PC can be copied to the cloud (Backup → Copy to the cloud), and one in the cloud can be brought down to a PC (start page → Bring one down from the cloud).
+You can move between these later. A competition started on the PC can be copied to the cloud (Backup → Cloud copy), and one in the cloud can be brought down to a PC (start page → Bring one down from the cloud).
 
 ## Before the weekend
 
 1. **Create the competition** from a template, an old Access file (desktop app on Windows with Microsoft Office), or pasted mark sheets.
-2. **Check every activity**: the marks, and how places become points. In the Kon-Tiki Fringe template the percentages for the overall trophies are a starting point and need your decision.
-3. **Paste the team list** from your spreadsheet.
-4. **Add your people.** Give judges only the activities they mark. For a big event, make somebody **department head** of each section: they add their own judges, and check and correct the marks of that section only. Make somebody else an owner too, so one lost password does not lock you out.
-5. **Print QR badges.** Making a badge again cancels the old one.
-6. **Ask judges to sign in while they still have signal**, on the website, and add it to their home screen. From then on it opens with no signal.
-7. **Print blank judge sheets** (Print → Judge mark sheets). Paper is still the best plan C.
+2. **Give the sections a colour and an icon** if you like (Set up → Details): click the sign beside the name. They show wherever that section is.
+3. **Check every activity**: the marks, and how places become points. In the Kon-Tiki Fringe template the percentages for the overall trophies are a starting point and need your decision.
+4. **Paste the team list** from your spreadsheet.
+5. **Add your people** (More → People), if judges mark on phones. You can also do all the scoring yourself from paper. Give judges only the activities they mark. For a big event, make somebody **department head** of each section: they add their own judges, and check and correct the marks of that section only. Make somebody else an owner too, so one lost password does not lock you out.
+6. **Print QR badges.** Making a badge again cancels the old one.
+7. **Ask judges to sign in while they still have signal**, on the website, and add it to their home screen. From then on it opens with no signal.
+8. **Print blank judge sheets** (More → Print → Judge mark sheets). Paper is still the best plan C.
 
 On the scoring PC, also:
 
@@ -37,8 +38,8 @@ On the scoring PC, also:
 
 ### A phone cannot get online
 
-1. Near the scoring PC's Wi-Fi or hotspot: on the phone, open Backup → **Hand over to the scoring PC** and type the address shown on the PC's start page.
-2. No network at all: Backup → **Save my marks to a file**, send the file by any means, and load it on a scorer's device under **Marks from another device**.
+1. Near the scoring PC's Wi-Fi or hotspot: on the phone, open Backup → Move marks without internet → **Hand over to the scoring PC** and type the address shown on the PC's start page.
+2. No network at all: Backup → Move marks without internet → **Save my marks to a file**, send the file by any means, and load it on a scorer's device under **Move marks without internet**.
 
 ### Phones on the PC's own address
 
@@ -50,15 +51,15 @@ Phones can also open the PC's address directly (scan the code on its start page)
 | --- | --- |
 | The internet is down | Nothing. Everything catches up by itself. |
 | The scoring PC died | Install TrophyBase on another PC. Bring the competition down from the cloud, or restore the newest file from the second backup folder. |
-| The cloud copy is gone | On the scoring PC: Backup → Disconnect, then Copy to the cloud. |
+| The cloud copy is gone | On the scoring PC: Backup → Cloud copy → Disconnect, then Copy to the cloud. |
 | A judge lost their phone | People → the judge → Remove access, then add them again with a new badge. Marks that were sent are safe. |
-| Marks seem to be missing | On the device that captured them: Backup → If marks seem to be missing → Send everything again. Nothing is counted twice. |
+| Marks seem to be missing | On the device that captured them: Backup → Your sign-in → If marks seem to be missing → Send everything again. Nothing is counted twice. |
 
 ## At the end
 
 1. Check that Progress says 100% and there is nothing to settle.
 2. Freeze marks (Set up → Details).
-3. Print or save as PDF: standings, winners, and a score sheet for each team. Results → Export gives the same tables for Excel.
+3. Print or save as PDF: standings, winners, and a score sheet for each team. Results → More → Export gives the same tables for Excel.
 4. **Prize-giving** (Results) reveals each trophy from last place to first, one key press at a time. **Show on a projector** puts it on the second screen, and tells you on your own what comes next. Set the screens to extend, not duplicate.
 5. **Publish** makes the standings you choose public at a link. Nothing is public before that.
 6. Download a complete backup and keep it.

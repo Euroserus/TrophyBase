@@ -2,7 +2,7 @@ import { bracket, drawPools, matchResult, poolTable, randomId, roundRobin, tourn
 import { useMemo, useState } from "react";
 import { num, ordinal, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp } from "../lib/hooks.ts";
-import { Button, Check, Confirm, Dialog, Empty, Field, IconButton, Input, Notice, NumberInput, Select, Tabs, TeamNumber } from "../ui.tsx";
+import { Button, Check, Confirm, Dialog, Empty, Field, Icon, IconButton, Input, Notice, NumberInput, Select, Tabs, TeamNumber } from "../ui.tsx";
 
 type Fixture = WithId<Match>;
 const roundName = (r: number) => (r === 1 ? "Final" : r === 0 ? "Third place" : r === 2 ? "Semi-finals" : r === 4 ? "Quarter-finals" : `Last ${r * 2}`);
@@ -28,14 +28,14 @@ export function TournamentPage({ activity, result, blocked }: { activity: WithId
     <>
       {groups.length > 1 ? <Tabs label="Division" value={group} onChange={setGroup} options={groups.map((g) => [g.id, g.name])} /> : null}
       <div className="row between">
-        <Tabs label="View" value={view} onChange={setView} options={[["matches", "Matches"], ["table", "Standings"]]} />
+        <Tabs label="View" value={view} onChange={setView} options={[["matches", <><Icon name="tournament" /> Matches</>], ["table", <><Icon name="award" /> Standings</>]]} />
         <span className="row">
           {mine.length ? <span className="soft">{left ? `${plural(left, "match", "matches")} to play` : "All played"}</span> : null}
-          {access.runs(activity.id) && !blocked ? <Button onClick={() => setDrawing(true)}>{mine.length ? "Change the draw" : "Make the draw"}</Button> : null}
+          {access.runs(activity.id) && !blocked ? <Button icon="tournament" onClick={() => setDrawing(true)}>{mine.length ? "Change the draw" : "Make the draw"}</Button> : null}
         </span>
       </div>
       {!mine.length ? (
-        <Empty title="No matches yet">
+        <Empty icon="tournament" title="No matches yet">
           <p>{access.runs(activity.id) ? "Make the draw to split the teams into pools and create every match." : "The scorers have not made the draw yet."}</p>
         </Empty>
       ) : view === "matches" ? (

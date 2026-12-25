@@ -75,7 +75,7 @@ export function JoinPage({ code: given }: { code?: string }) {
           <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <Problem>{task.error}</Problem>
-        <Button kind="main" big type="submit" disabled={task.busy || missing}>
+        <Button kind="main" icon="signIn" big type="submit" disabled={task.busy || missing}>
           {task.busy ? "Signing in…" : "Sign in"}
         </Button>
         <p className="small soft">You stay signed in on this device, and can score without a connection after this.</p>

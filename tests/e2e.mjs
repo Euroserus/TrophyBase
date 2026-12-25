@@ -73,6 +73,17 @@ async function signUp(page, { name, email }) {
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("heading", { name: "Waiting for approval" }).waitFor();
 }
+/** Things that are only needed now and then are in a menu: the one in the bar, or the one of the page. */
+const inMenu = async (page, name) => {
+  const bar = ["People", "Print", "Backup"].includes(name);
+  await page.locator(bar ? ".nav .menu > summary" : ".page-head .menu > summary").click();
+  await page.locator(".menu[open]").getByRole(bar ? "link" : "button", { name, exact: true }).click();
+};
+/** Opens a part of a page that shows only one line at first. */
+const unfold = async (page, title) => {
+  const part = page.locator("details.fold", { has: page.getByRole("heading", { name: title }) });
+  if (!(await part.evaluate((d) => d.open))) await part.locator("summary").first().click();
+};
 const sent = (page) => page.getByText("All sent").waitFor();
 const press = (page, criterion, mark) => page.getByRole("group", { name: criterion, exact: true }).getByRole("button", { name: mark, exact: true }).click();
 
@@ -141,7 +152,7 @@ try {
     await shot(boss, "02-setup");
   });
   await step("pastes the team list", async () => {
-    await boss.getByRole("link", { name: "Teams" }).click();
+    await boss.getByRole("link", { name: "Teams", exact: true }).click();
     await boss.getByRole("button", { name: "Paste from a spreadsheet" }).click();
     const names = ["Rondebosch Guides", "1st Durbanville", "1st Factreton", "1st Naruna", "1st Bergvliet", "1st Meadowridge", "2nd Plumstead", "2nd Hout Bay"];
     await boss.getByRole("textbox", { name: "Teams" }).fill(["Number\tName\tSite", ...names.map((n, i) => `${i * 2 + 1}\t${n}\tA${i}`)].join("\n"));
@@ -149,10 +160,26 @@ try {
     await boss.getByRole("heading", { name: "8 teams" }).waitFor();
     await shot(boss, "03-teams");
   });
+  await step("gives a section a colour and an icon, which show wherever it is", async () => {
+    await boss.getByRole("link", { name: "Details", exact: true }).click();
+    await boss.getByRole("button", { name: "Colour and icon of Construction" }).click();
+    await boss.getByRole("button", { name: "berry" }).click();
+    await boss.getByRole("button", { name: "knot" }).click();
+    await shot(boss, "02-section-look");
+    const tone = (page) => page.locator("[data-tone]", { has: page.getByRole("heading", { name: "Construction" }) }).last().getAttribute("data-tone");
+    await boss.getByRole("link", { name: "Activities", exact: true }).click();
+    await boss.getByRole("heading", { name: "Construction" }).waitFor();
+    assert.equal(await tone(boss), "berry");
+    await shot(boss, "02-activities");
+    await boss.getByRole("link", { name: "Score", exact: true }).click();
+    await boss.getByRole("heading", { name: "Construction" }).waitFor();
+    assert.equal(await tone(boss), "berry");
+    await sent(boss);
+  });
   let badge;
   await step("adds judges and makes a QR badge", async () => {
-    await boss.getByRole("link", { name: "People" }).click();
-    await boss.getByRole("button", { name: "Add several" }).click();
+    await inMenu(boss, "People");
+    await inMenu(boss, "Add several");
     await boss.getByLabel("Names, one on each line").fill("Jen Judge\nBob Builder");
     await boss.getByRole("button", { name: "Add 2 judges" }).click();
     await boss.getByRole("heading", { name: "3 people" }).waitFor();
@@ -302,7 +329,7 @@ try {
   await step("exports", async () => {
     await boss.goto(boss.url().replace(/print\/.*$/, "results"));
     const file = boss.waitForEvent("download");
-    await boss.getByRole("button", { name: "Export all marks" }).click();
+    await inMenu(boss, "Export all marks");
     const csv = readFileSync(await (await file).path(), "utf8");
     assert.match(csv, /1st Durbanville/);
     assert.equal(csv.trim().split("\n").length, 2 + 8);
@@ -318,7 +345,7 @@ try {
     await shot(admin, "22-competitions");
     await admin.getByRole("button", { name: "Open Kon-Tiki 2027 Raft" }).click();
     await admin.getByRole("heading", { name: "Kon-Tiki 2027 Raft" }).waitFor();
-    await admin.getByRole("link", { name: "People" }).click();
+    await inMenu(admin, "People");
     await admin.getByText("Administrator of the website").waitFor();
     await admin.getByRole("button", { name: "Add a person" }).click();
     await admin.getByLabel("Name", { exact: true }).fill("Hal Head");
@@ -343,7 +370,7 @@ try {
     await hal.page.getByRole("link", { name: "Progress" }).click();
     await hal.page.getByRole("heading", { name: /% marked/ }).waitFor();
     await shot(hal.page, "25-head-progress");
-    await hal.page.getByRole("link", { name: "People" }).click();
+    await inMenu(hal.page, "People");
     assert.equal(await hal.page.getByRole("button", { name: /Sue Scorer/ }).isDisabled(), true);
     await hal.page.getByRole("button", { name: /Bob Builder/ }).click();
     await hal.page.getByText("Bob Builder also marks for another department").waitFor();
@@ -362,7 +389,7 @@ try {
   const pc = watch(await (await desktop.newContext({ viewport: { width: 1280, height: 860 } })).newPage(), "scoring PC");
   await step("the scoring PC runs a competition on its own", async () => {
     await createThrough(pc, hub.base, { template: "Kon-Tiki Fringe", name: "Kon-Tiki 2027 Fringe", code: "FRINGE27" });
-    await pc.getByRole("link", { name: "Teams" }).click();
+    await pc.getByRole("link", { name: "Teams", exact: true }).click();
     await pc.getByRole("button", { name: "Paste from a spreadsheet" }).click();
     const list = ["1st Bergvliet - A", "1st Bergvliet - B", "2nd Bergvliet - A", "6th Rondebosch", "1st Fish Hoek", "1st Hermanus - A"];
     const juniors = ["1st Bergvliet - C", "1st Hermanus - B", "2nd Plumstead - B"];
@@ -418,8 +445,10 @@ try {
     await shot(pc, "16-catapult");
   });
   await step("a copy goes to the cloud when there is internet", async () => {
-    await pc.getByRole("link", { name: "Backup" }).click();
+    await inMenu(pc, "Backup");
     await pc.getByRole("heading", { name: "Phones at the venue" }).waitFor();
+    assert.equal(await pc.getByText("Scan this, or open").isVisible(), false, "phones are optional, so only one line says so");
+    await unfold(pc, "Cloud copy");
     await pc.getByText(/^The website is/).click();
     await pc.getByLabel("Website address").fill(cloud.base);
     await pc.getByRole("button", { name: "Sign in to the website" }).click();
@@ -446,7 +475,7 @@ try {
   });
   const bob = await phone("Bob's phone");
   await step("a phone signed in to the cloud hands marks to the PC without internet", async () => {
-    await pc.getByRole("link", { name: "People" }).click();
+    await inMenu(pc, "People");
     await pc.getByRole("button", { name: "Add a person" }).click();
     await pc.getByLabel("Name", { exact: true }).fill("Bob Builder");
     await pc.getByLabel("Password").fill("campfire-7");
@@ -500,8 +529,10 @@ try {
     // Whatever comes from this computer counts as the PC itself, so there is no phone in the list.
     await pc.goto(`${hub.base}/app`);
     const state = pc.getByLabel("Scoring PC", { exact: true });
-    await state.getByText("0 connected").or(state.getByText("No network")).waitFor();
-    await state.getByText("Not in step").waitFor({ timeout: 40_000 }); // the website was stopped above
+    await state.getByText("Optional, none connected").waitFor();
+    await state.getByText(/^Not in step/).waitFor({ timeout: 40_000 }); // the website was stopped above
+    assert.equal(await pc.getByRole("heading", { name: "Automatic backups" }).count(), 0);
+    await state.getByRole("button", { name: /^Backups/ }).click();
     await pc.getByRole("heading", { name: "Automatic backups" }).waitFor();
     assert.equal(await pc.getByRole("button", { name: "Choose…" }).count(), 0, "a browser cannot choose folders");
     await pc.getByRole("button", { name: "Back up now" }).click();

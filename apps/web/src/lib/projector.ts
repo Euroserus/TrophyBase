@@ -8,6 +8,8 @@ export interface Slide {
   accent: string | null;
   title: string;
   sub: string;
+  /** Of the section the trophy is for. */
+  look: { colour: string; icon: string } | null;
   /** From first to last; only the places that were revealed. */
   places: { place: number; label: string; rows: { id: string; number: string; name: string; points: string | null }[] }[];
   nothing: boolean;

@@ -6,7 +6,7 @@ import { CompClient } from "../lib/client.ts";
 import { savedSessions, saveSession } from "../lib/db.ts";
 import { plural } from "../lib/format.ts";
 import { ClientContext, useAccess, useClient, useComp, useStatus, useTask } from "../lib/hooks.ts";
-import { Button, Empty, Field, Input, Notice, Problem } from "../ui.tsx";
+import { Button, Empty, Field, Icon, Input, Menu, Notice, Problem, type IconName } from "../ui.tsx";
 import { ProgressPage, useAttention } from "./progress.tsx";
 import { ResultsPage } from "./results.tsx";
 import { SafetyPage } from "./safety.tsx";
@@ -52,7 +52,7 @@ export function CompPage({ sid }: { sid: string }) {
 }
 
 function Frame() {
-  const { settings, activities } = useComp();
+  const { settings, activities, teams, conflicts } = useComp();
   const access = useAccess();
   const status = useStatus();
   const attention = useAttention();
@@ -69,15 +69,29 @@ function Frame() {
     );
   }
 
-  const nav: [string, string, number?][] = [
-    ["/score", "Score"],
-    ...(access.seesAll || access.at("head") ? ([["/progress", "Progress", attention.total]] as [string, string, number?][]) : []),
-    ...(access.seesAll ? ([["/results", "Results"]] as [string, string][]) : []),
-    ...(access.at("admin") ? ([["/setup", "Set up"]] as [string, string][]) : []),
-    ...(access.at("head") ? ([["/people", "People"]] as [string, string][]) : []),
-    ...(access.at("scorer") ? ([["/print", "Print"]] as [string, string][]) : []),
-    ["/safety", "Backup"],
+  // Before there are teams and activities, these pages would only say that they are empty.
+  const begun = (activities.length > 0 && teams.length > 0) || conflicts.length > 0;
+  const all: { to: string; label: string; icon: IconName; show: boolean; count?: number }[] = [
+    { to: "/score", label: "Score", icon: "score", show: true },
+    { to: "/progress", label: "Progress", icon: "progress", show: begun && (access.seesAll || access.at("head")), count: attention.total },
+    { to: "/results", label: "Results", icon: "results", show: begun && access.seesAll },
+    { to: "/setup", label: "Set up", icon: "setup", show: access.at("admin") },
   ];
+  const rest: typeof all = [
+    { to: "/people", label: "People", icon: "people", show: access.at("head") },
+    { to: "/print", label: "Print", icon: "print", show: access.at("scorer") },
+    { to: "/safety", label: "Backup", icon: "backup", show: true },
+  ];
+  const nav = all.filter((n) => n.show);
+  const more = rest.filter((n) => n.show);
+  const link = (n: (typeof all)[number], className?: string) => (
+    <Link key={n.to} href={n.to} className={className} aria-current={path.startsWith(n.to) ? "page" : undefined}>
+      <Icon name={n.icon} />
+      <span>{n.label}</span>
+      {n.count ? <span className="count">{n.count}</span> : null}
+    </Link>
+  );
+  const here = more.find((n) => path.startsWith(n.to));
   const start = access.at("admin") && !activities.length ? "/setup" : "/score";
 
   return (
@@ -92,12 +106,14 @@ function Frame() {
             <h1>{settings.name}</h1>
           </div>
           <nav className="nav" aria-label="Sections">
-            {nav.map(([href, label, count]) => (
-              <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined}>
-                {label}
-                {count ? <span className="count">{count}</span> : null}
-              </Link>
-            ))}
+            {nav.map((n) => link(n, "nav-item"))}
+            {more.length > 1 ? (
+              <Menu className="nav-item" label={here?.label ?? "More"} icon={here?.icon ?? "more"} current={!!here}>
+                {more.map((n) => link(n))}
+              </Menu>
+            ) : (
+              more.map((n) => link(n, "nav-item"))
+            )}
           </nav>
           <SyncPill />
         </div>
@@ -145,8 +161,10 @@ function SyncPill() {
           : s.phase === "synced"
             ? "All sent"
             : "Connecting";
+  const icon = unsafe || s.phase === "signed-out" ? "bad" : s.phase === "offline" || s.phase === "trouble" ? "offline" : s.waiting || s.phase !== "synced" ? "sending" : "synced";
   return (
     <Link href="/safety" className={`pill pill-${unsafe ? "unsafe" : s.phase === "synced" && s.waiting ? "sending" : s.phase}`} role="status">
+      <Icon name={icon} />
       {text}
     </Link>
   );

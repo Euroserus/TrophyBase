@@ -3,15 +3,15 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Link, Route, Switch } from "wouter";
 import { num, plural } from "../lib/format.ts";
 import { useAccess, useComp, useResults } from "../lib/hooks.ts";
-import { Button, Check, Empty, PageHead, Select } from "../ui.tsx";
+import { Button, Check, Empty, Icon, PageHead, Select } from "../ui.tsx";
 
 const DOCUMENTS = [
-  ["judge-sheets", "Judge mark sheets", "One page for each activity, with a column for every team. For marking on paper."],
-  ["itinerary", "Test itinerary", "Every activity with its time and judges, on one list."],
-  ["standings", "Trophy standings", "Every team's place and total for each trophy."],
-  ["winners", "Winners", "The top places for every trophy on one page, for the closing parade."],
-  ["team-sheets", "Team score sheets", "One page for each team with all its marks and places, to hand out afterwards. Comments can be added."],
-  ["outstanding", "Outstanding sheets", "What still has to be marked, by activity."],
+  ["judge-sheets", "Judge mark sheets", "score", "One page for each activity, with a column for every team. For marking on paper."],
+  ["itinerary", "Test itinerary", "time", "Every activity with its time and judges, on one list."],
+  ["standings", "Trophy standings", "award", "Every team's place and total for each trophy."],
+  ["winners", "Winners", "trophy", "The top places for every trophy on one page, for the closing parade."],
+  ["team-sheets", "Team score sheets", "teams", "One page for each team with all its marks and places, to hand out afterwards. Comments can be added."],
+  ["outstanding", "Outstanding sheets", "progress", "What still has to be marked, by activity."],
 ] as const;
 
 /** To save any of these as a PDF, choose "Save as PDF" as the printer. */
@@ -23,9 +23,12 @@ export function PrintPage() {
         <main className="page">
           <PageHead title="Print or save as PDF" />
           <ul className="list">
-            {DOCUMENTS.map(([id, name, what]) => (
+            {DOCUMENTS.map(([id, name, icon, what]) => (
               <li key={id}>
                 <Link className="item" href={`/print/${id}`}>
+                  <span className="mark">
+                    <Icon name={icon} />
+                  </span>
                   <span className="item-main">
                     <strong>{name}</strong>
                     <span>{what}</span>
@@ -34,7 +37,7 @@ export function PrintPage() {
               </li>
             ))}
           </ul>
-          <p className="soft">Spreadsheets of the same tables are on the Results page under Export.</p>
+          <p className="soft">Spreadsheets of the same tables are on the Results page under More.</p>
         </main>
       </Route>
     </Switch>
@@ -93,7 +96,7 @@ function Preview({ what }: { what: string }) {
                   ))}
                 </Select>
               ) : null}
-              <Button kind="main" disabled={!pages.length} onClick={() => window.print()}>
+              <Button kind="main" icon="print" disabled={!pages.length} onClick={() => window.print()}>
                 Print {plural(pages.length, "page")}
               </Button>
             </>

@@ -2,8 +2,8 @@
 .ac-bar { justify-content: space-between; flex-wrap: nowrap; }
 .ac-brand { display: inline-flex; align-items: center; gap: .6rem; min-height: var(--control); font-weight: 600; font-size: 1.0625rem; }
 .ac-brand img { display: block; }
-.btn.ac-ghost { background: none; border-color: rgb(255 255 255 / .3); color: #fff; }
-.btn.ac-ghost:hover { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .5); }
+.btn.ac-ghost { background: none; border-color: currentColor; color: inherit; }
+.btn.ac-ghost:hover { background: var(--bar-line); }
 .ac-card-page { max-width: 25rem; margin: 0 auto; padding: clamp(.5rem, 5vh, 3rem) 1rem 4rem; display: flex; flex-direction: column; gap: 1rem; }
 .ac-page { max-width: 48rem; }
 .ac-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
@@ -22,10 +22,10 @@
 .ac-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .ac-pass { position: relative; }
 .ac-pass .input { padding-right: 4rem; }
-.ac-pass button { position: absolute; inset: 1px 1px 1px auto; border: 0; background: none; padding: 0 .8rem; color: var(--brand); font-size: .875rem; font-weight: 600; cursor: pointer; border-radius: var(--radius); }
+.ac-pass button { position: absolute; inset: 1px 1px 1px auto; border: 0; background: none; padding: 0 .8rem; color: var(--brand-ink); font-size: .875rem; font-weight: 600; cursor: pointer; border-radius: var(--radius); }
 .ac-swap { text-align: center; }
 .ac-aside { display: flex; flex-direction: column; gap: .5rem; padding: 0 .25rem; }
-.ac-link { color: var(--brand); font-weight: 600; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+.ac-link { color: var(--brand-ink); font-weight: 600; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
 
 /* Signed in */
 .ac-page p { overflow-wrap: anywhere; }
@@ -57,8 +57,8 @@
 .ac-url { overflow-wrap: anywhere; user-select: all; }
 
 /* Start page */
-.ac-chip { margin-left: auto; align-self: flex-start; flex: none; max-width: 50%; display: inline-flex; align-items: center; gap: .4rem; min-height: var(--control); padding: .2rem .75rem; border: 1px solid rgb(255 255 255 / .35); border-radius: var(--radius); color: #fff; font-size: .9rem; font-weight: 600; text-decoration: none; }
-.ac-chip:hover { background: rgb(255 255 255 / .12); }
+.ac-chip { margin-left: auto; align-self: flex-start; flex: none; max-width: 50%; display: inline-flex; align-items: center; gap: .4rem; min-height: var(--control); padding: .2rem .75rem; border: 1px solid currentColor; border-radius: var(--radius); color: inherit; font-size: .9rem; font-weight: 600; text-decoration: none; }
+.ac-chip:hover { background: var(--bar-line); }
 .ac-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-chip i { font-style: normal; font-weight: 400; opacity: .85; white-space: nowrap; }
 

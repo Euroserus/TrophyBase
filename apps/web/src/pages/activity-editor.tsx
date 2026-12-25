@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { num } from "../lib/format.ts";
 import { useClient, useComp, useTask } from "../lib/hooks.ts";
-import { Button, Check, Confirm, Empty, Field, IconButton, Input, Notice, NumberInput, PageHead, Problem, Section, Select, Textarea } from "../ui.tsx";
+import { SectionMark, sectionOf } from "../icons.tsx";
+import { Button, Check, Confirm, Empty, Field, IconButton, Input, MoreOptions, Notice, NumberInput, PageHead, Problem, Section, Select, Textarea } from "../ui.tsx";
 
 const KINDS: Record<CriterionKind, string> = {
   points: "Marks out of a maximum",
@@ -65,13 +66,17 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
             ← All activities
           </Link>
         }
-        title={`${form.number}. ${form.name || "Unnamed"}`}
+        title={
+          <span className="with-mark">
+            <SectionMark section={sectionOf(state, form)} /> {form.number}. {form.name || "Unnamed"}
+          </span>
+        }
         actions={
           <>
-            <Button kind="danger" onClick={() => setRemoving(true)}>
+            <Button kind="danger" icon="remove" onClick={() => setRemoving(true)}>
               Remove
             </Button>
-            <Button kind="main" disabled={!changed || task.busy || !form.name.trim()} onClick={() => void save()}>
+            <Button kind="main" icon={changed ? "save" : "check"} disabled={!changed || task.busy || !form.name.trim()} onClick={() => void save()}>
               {changed ? "Save" : "Saved"}
             </Button>
           </>
@@ -110,6 +115,7 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
               </Select>
             </Field>
           </div>
+          <MoreOptions label="Instructions, times, place and who takes part" used={!!(form.instructions || form.opens || form.closes || form.location || form.divisionIds?.length)}>
           <div className="cols">
             <Field label="Opens">
               <Input type="time" value={form.opens ?? ""} onChange={(e) => set({ opens: e.target.value || undefined })} />
@@ -145,6 +151,7 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
               </div>
             </div>
           ) : null}
+          </MoreOptions>
         </Section>
 
         <Section
@@ -187,7 +194,8 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
           ) : null}
         </Section>
 
-        <Section title="How it counts">
+        <Section title="How it counts" hint={`Worth ${num(form.worth ?? max)} points at full marks.`}>
+          <MoreOptions label="Worth, rounding and panels of judges" used={form.worth != null || !!form.panel || (form.round ?? "none") !== "none" || form.rankWithin === "division"}>
           <div className="cols">
             <Field label="Worth" hint={`Points at full marks. Empty means ${num(max)}, the same as the sheet.`}>
               <NumberInput value={form.worth ?? null} onChange={(worth) => set({ worth })} />
@@ -210,6 +218,7 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
             ) : null}
           </div>
           {s.kind !== "tournament" ? <Check label="Several judges mark the same team and the average counts" checked={!!form.panel} onChange={(panel) => set({ panel })} /> : null}
+          </MoreOptions>
         </Section>
       </div>
       {removing ? (
@@ -222,6 +231,8 @@ function Editor({ id, stored }: { id: Id; stored: Activity }) {
 }
 
 function CriteriaEditor({ criteria, onChange }: { criteria: Criterion[]; onChange: (c: Criterion[]) => void }) {
+  // Hints and half marks are for a few criteria only.
+  const [shown, setShown] = useState<ReadonlySet<Id>>(() => new Set(criteria.filter((c) => c.hint || (c.step ?? 1) !== 1).map((c) => c.id)));
   const update = (i: number, c: Partial<Criterion>) => onChange(criteria.map((x, j) => (j === i ? { ...x, ...c } : x)));
   const move = (i: number, by: number) => {
     const next = [...criteria];
@@ -265,6 +276,7 @@ function CriteriaEditor({ criteria, onChange }: { criteria: Criterion[]; onChang
             <NumberInput aria-label={`Marks for ${c.name}`} value={c.max} empty={0} disabled={c.kind === "choice"} onChange={(v) => update(i, { max: Math.max(0, v ?? 0) })} />
           </div>
           <span className="crit-act btn-group">
+            <IconButton icon="sliders" label={`More for ${c.name || "this criterion"}`} aria-expanded={shown.has(c.id)} onClick={() => setShown(new Set(shown.has(c.id) ? [...shown].filter((x) => x !== c.id) : [...shown, c.id]))} />
             <IconButton icon="up" label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)} />
             <IconButton icon="down" label={`Move ${c.name} down`} disabled={i === criteria.length - 1} onClick={() => move(i, 1)} />
             <IconButton icon="close" label={`Remove ${c.name}`} onClick={() => onChange(criteria.filter((_, j) => j !== i))} />
@@ -275,7 +287,7 @@ function CriteriaEditor({ criteria, onChange }: { criteria: Criterion[]; onChang
               <NumberInput value={c.each ?? 1} onChange={(v) => v && v > 0 && update(i, { each: v })} />
             </label>
           ) : null}
-          {c.kind === "points" ? (
+          {c.kind === "points" && shown.has(c.id) ? (
             <label className="crit-more">
               In steps of
               <Select value={c.step ?? 1} onChange={(e) => update(i, { step: Number(e.target.value) === 1 ? undefined : Number(e.target.value) })}>
@@ -285,14 +297,16 @@ function CriteriaEditor({ criteria, onChange }: { criteria: Criterion[]; onChang
               </Select>
             </label>
           ) : null}
-          <div className="crit-hint">
-            <Input className="input input-quiet" aria-label={`Hint for ${c.name}`} placeholder="Hint for the judge (optional)" value={c.hint ?? ""} onChange={(e) => update(i, { hint: e.target.value || undefined })} />
-          </div>
+          {shown.has(c.id) ? (
+            <div className="crit-hint">
+              <Input className="input input-quiet" aria-label={`Hint for ${c.name}`} placeholder="Hint for the judge (optional)" value={c.hint ?? ""} onChange={(e) => update(i, { hint: e.target.value || undefined })} />
+            </div>
+          ) : null}
           {c.kind === "choice" ? <OptionsEditor options={c.options ?? []} onChange={(options) => update(i, { options, max: Math.max(0, ...options.map((o) => o.points)) })} /> : null}
         </div>
       ))}
       <div className="crits-foot">
-        <Button onClick={() => onChange([...criteria, { id: freshId(), name: "", kind: "points", max: 5 }])}>Add a criterion</Button>
+        <Button icon="plus" onClick={() => onChange([...criteria, { id: freshId(), name: "", kind: "points", max: 5 }])}>Add a criterion</Button>
       </div>
     </div>
   );

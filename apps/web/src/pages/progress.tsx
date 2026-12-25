@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { clock, formatValue, num, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useResults, useStatus, useTask } from "../lib/hooks.ts";
-import { Button, Dialog, Empty, PageHead, Problem, Select } from "../ui.tsx";
+import { SectionMark, sectionOf, toned } from "../icons.tsx";
+import { Button, Dialog, Empty, Icon, PageHead, Problem, Select } from "../ui.tsx";
 
 /** Things a scorer or department head should look at. Counted in the navigation. */
 export function useAttention(): { conflicts: Doc[]; total: number } {
@@ -94,7 +95,7 @@ export function ProgressPage() {
         title={total ? `${Math.floor((done / total) * 100)}% marked` : "Nothing to mark yet"}
         actions={
           <>
-            {access.at("head") ? <Button onClick={() => setRecent(true)}>Latest changes</Button> : null}
+            {access.at("head") ? <Button icon="history" onClick={() => setRecent(true)}>Latest changes</Button> : null}
             {sections.length > 1 ? (
               <Select aria-label="Section" className="input fit" value={section} onChange={(e) => setSection(e.target.value)}>
                 <option value="">Every section</option>
@@ -112,13 +113,25 @@ export function ProgressPage() {
       </PageHead>
       {total ? (
         <>
-          <div className="legend" aria-hidden>
-            <span><i />Nothing yet</span>
-            <span><i className="cell-partial" />Started</span>
-            <span><i className="cell-complete" />Done</span>
-            <span><i className="cell-verified" />Verified</span>
-            <span><i className="cell-warning" />Mark out of range</span>
-          </div>
+          <details className="key-to-colours">
+            <summary>
+              <Icon name="help" /> What the colours mean
+            </summary>
+            <div className="legend">
+              <span><i />Nothing yet</span>
+              <span><i className="cell-partial" />Started</span>
+              <span><i className="cell-complete" />Done</span>
+              <span><i className="cell-verified" />Verified</span>
+              <span><i className="cell-warning" />Mark out of range</span>
+            </div>
+            <div className="legend">
+              {sections.map((s) => (
+                <span key={s.id} className="with-mark">
+                  <SectionMark section={s} small /> {s.name}
+                </span>
+              ))}
+            </div>
+          </details>
           <div className="table-wrap" style={{ maxHeight: "75dvh" }}>
             <table className="matrix">
               <thead>
@@ -139,8 +152,8 @@ export function ProgressPage() {
                   const rows = results.activities.get(a.id)!.rows;
                   const left = [...rows.values()].filter((r) => r.progress === "none" || r.progress === "partial").length;
                   return (
-                    <tr key={a.id}>
-                      <th scope="row">
+                    <tr key={a.id} {...toned(sectionOf(state, a))}>
+                      <th scope="row" title={sectionOf(state, a)?.name}>
                         <Link href={`/score/${a.id}`}>
                           <span className="ref">{a.number}.</span> <span>{a.name}</span>
                         </Link>
@@ -170,7 +183,7 @@ export function ProgressPage() {
           </div>
         </>
       ) : (
-        <Empty title="No sheets yet" />
+        <Empty icon="activities" title="No sheets yet" />
       )}
       {recent ? <Recent onClose={() => setRecent(false)} /> : null}
     </main>
@@ -233,10 +246,10 @@ function Waiting() {
           <p className="soft">The server did not take these, mostly because something was locked before they arrived.</p>
         </div>
         <div className="row">
-          <Button disabled={task.busy} onClick={() => void settle(held, true)}>
+          <Button icon="check" disabled={task.busy} onClick={() => void settle(held, true)}>
             Accept all
           </Button>
-          <Button disabled={task.busy} onClick={() => void settle(held, false)}>
+          <Button icon="close" disabled={task.busy} onClick={() => void settle(held, false)}>
             Leave all out
           </Button>
         </div>

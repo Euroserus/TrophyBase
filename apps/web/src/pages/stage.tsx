@@ -1,11 +1,12 @@
-import { formatPoints } from "@trophybase/core";
+import { formatPoints, sectionColour, sectionIcon, sectionOfTrophy } from "@trophybase/core";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ordinal, plural } from "../lib/format.ts";
 import { useComp, useResults, useTask } from "../lib/hooks.ts";
 import { inApp } from "../lib/place.ts";
 import { closeProjector, useProjector, useSlide, type Slide } from "../lib/projector.ts";
-import { Button, TeamNumber } from "../ui.tsx";
+import { SectionMark } from "../icons.tsx";
+import { Button, Icon, TeamNumber } from "../ui.tsx";
 
 type Step = { trophy: number; shown: number };
 
@@ -54,11 +55,13 @@ export function StagePage() {
     const rows = winners[trophy]!;
     const places = [...new Set(rows.map((r) => r.place))].sort((a, b) => b - a);
     const division = state.divisions.find((d) => d.id === t.trophy.divisionId)?.name;
+    const section = sectionOfTrophy(state, t.trophy);
     return {
       comp: state.settings.name,
       accent: state.settings.accent ?? null,
       title: t.trophy.name,
       sub: [t.trophy.description, division].filter(Boolean).join(" · "),
+      look: section ? { colour: sectionColour(section), icon: sectionIcon(section) } : null,
       places: places
         .slice(0, shown)
         .reverse()
@@ -101,17 +104,18 @@ export function StagePage() {
     return place && next.trophy === step.trophy ? `Next: ${place.label}, ${place.rows.map((r) => `${r.number} ${r.name}`).join(" and ")}` : `Next: ${coming.title}`;
   };
   return (
-    <main className="stage" style={slide.accent ? ({ "--comp": slide.accent } as object) : undefined} onClick={() => go(1)}>
+    <main className="stage" data-tone={slide.look?.colour} style={slide.accent ? ({ "--comp": slide.accent } as object) : undefined} onClick={() => go(1)}>
       <SlideView slide={slide} />
       <div className="stage-foot" onClick={(e) => e.stopPropagation()}>
         <span className="row">
           <Link className="btn btn-small" href="/results">
+            <Icon name="close" />
             Exit
           </Link>
           <Button className="btn-small" onClick={toggleFullScreen}>
             Full screen
           </Button>
-          <Button className="btn-small" disabled={task.busy} onClick={() => (projector.shown ? projector.close() : void task.run(projector.open))}>
+          <Button icon="present" className="btn-small" disabled={task.busy} onClick={() => (projector.shown ? projector.close() : void task.run(projector.open))}>
             {projector.shown ? "Close the projector" : "Show on a projector"}
           </Button>
           <Button className="btn-small" onClick={() => setScores(!scores)}>
@@ -131,6 +135,7 @@ function SlideView({ slide }: { slide: Slide }) {
   return (
     <>
       <p className="stage-sub">{slide.comp}</p>
+      {slide.look ? <SectionMark section={{ name: "", order: 1, ...slide.look }} /> : null}
       <h1>{slide.title}</h1>
       <p className="stage-sub">{slide.sub || " "}</p>
       <div aria-live="polite">
@@ -171,7 +176,7 @@ export function ProjectorPage() {
   }, []);
   useKeys(go);
   return (
-    <main className="stage" style={{ ...(slide?.accent ? { "--comp": slide.accent } : {}), cursor: full ? "none" : undefined } as object} onClick={() => go(1)}>
+    <main className="stage" data-tone={slide?.look?.colour} style={{ ...(slide?.accent ? { "--comp": slide.accent } : {}), cursor: full ? "none" : undefined } as object} onClick={() => go(1)}>
       {slide ? <SlideView slide={slide} /> : <p className="stage-sub">Open Prize-giving in the other window</p>}
       {full ? null : (
         <div className="stage-foot" onClick={(e) => e.stopPropagation()}>

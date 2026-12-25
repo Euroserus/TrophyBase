@@ -3,10 +3,17 @@ import { useState } from "react";
 import { Link, Redirect, useLocation } from "wouter";
 import { clock, csv, download, fileStamp, num, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useResults, useTask } from "../lib/hooks.ts";
-import { Button, Check, Dialog, Empty, Field, Input, Notice, NumberInput, PageHead, Problem, Select, TeamNumber } from "../ui.tsx";
+import { SectionMark, sectionOf, toned, TrophyMark } from "../icons.tsx";
+import { Button, Check, Dialog, Empty, Field, Icon, Input, Menu, Notice, NumberInput, PageHead, Problem, Select, TeamNumber } from "../ui.tsx";
 
 export const sourceName = (state: CompState, s: TrophySource) =>
   s.type === "all" ? "Everything" : s.type === "section" ? (state.sections.find((x) => x.id === s.id)?.name ?? "Removed section") : (state.activities.find((x) => x.id === s.id)?.name ?? "Removed activity");
+
+/** The section behind a part of a trophy, for its colour. */
+export const sourceSection = (state: CompState, s: TrophySource) => {
+  const id = s.type === "section" ? s.id : s.type === "activity" ? state.activities.find((a) => a.id === s.id)?.sectionId : null;
+  return state.sections.find((x) => x.id === id);
+};
 
 export function ResultsPage({ open }: { open?: string }) {
   const state = useComp();
@@ -18,7 +25,7 @@ export function ResultsPage({ open }: { open?: string }) {
   if (!results.trophies.length) {
     return (
       <main className="page">
-        <Empty title="No trophies yet">Add trophies under Set up to see standings.</Empty>
+        <Empty icon="trophy" title="No trophies yet">Add trophies under Set up to see standings.</Empty>
       </main>
     );
   }
@@ -33,20 +40,40 @@ export function ResultsPage({ open }: { open?: string }) {
   return (
     <main className="page">
       <PageHead
-        title={trophy.name}
+        title={
+          <span className="with-mark">
+            <TrophyMark state={state} trophy={trophy} /> {trophy.name}
+          </span>
+        }
         actions={
           <>
-            {access.at("scorer") ? <Button onClick={() => setDialog("penalties")}>Penalties{state.penalties.length ? ` (${state.penalties.length})` : ""}</Button> : null}
             {access.at("admin") ? (
               <>
                 <Link className="btn" href="/stage">
+                  <Icon name="present" />
                   Prize-giving
                 </Link>
-                <Button kind="main" onClick={() => setDialog("publish")}>
+                {/* Not the thing to press while sheets are still out. */}
+                <Button kind={missing ? "plain" : "main"} icon={state.published ? "good" : "publish"} onClick={() => setDialog("publish")}>
                   {state.published ? "Published" : "Publish"}
                 </Button>
               </>
             ) : null}
+            <Menu>
+              {access.at("scorer") ? (
+                <Button icon="penalty" onClick={() => setDialog("penalties")}>
+                  Penalties{state.penalties.length ? ` (${state.penalties.length})` : ""}
+                </Button>
+              ) : null}
+              <Button icon="download" onClick={() => download(`${trophy.name} ${fileStamp()}.csv`, trophyCsv(state, current), "text/csv")}>
+                Export table
+              </Button>
+              {access.at("scorer") ? (
+                <Button icon="download" onClick={() => download(`${state.settings.name} all marks ${fileStamp()}.csv`, marksCsv(state, results), "text/csv")}>
+                  Export all marks
+                </Button>
+              ) : null}
+            </Menu>
           </>
         }
       >
@@ -60,19 +87,17 @@ export function ResultsPage({ open }: { open?: string }) {
         <Notice kind="good">Every sheet for this trophy is in.</Notice>
       ) : null}
       {state.conflicts.some((c) => c.entity === "score" || c.entity === "sheet" || c.entity === "match") ? <Notice kind="warn">Some marks are in dispute. Settle them on the Progress page before announcing anything.</Notice> : null}
-      <div className="row between">
-        <Select aria-label="Trophy" className="input fit" value={trophy.id} onChange={(e) => go(`/results/${e.target.value}`)}>
-          {results.trophies.map((t) => (
-            <option key={t.trophy.id} value={t.trophy.id}>
-              {t.trophy.name}
-            </option>
-          ))}
-        </Select>
-        <div className="row">
-          <Button kind="quiet" onClick={() => download(`${trophy.name} ${fileStamp()}.csv`, trophyCsv(state, current), "text/csv")}>Export table</Button>
-          {access.at("scorer") ? <Button kind="quiet" onClick={() => download(`${state.settings.name} all marks ${fileStamp()}.csv`, marksCsv(state, results), "text/csv")}>Export all marks</Button> : null}
+      {results.trophies.length > 1 ? (
+        <div>
+          <Select aria-label="Trophy" className="input fit" value={trophy.id} onChange={(e) => go(`/results/${e.target.value}`)}>
+            {results.trophies.map((t) => (
+              <option key={t.trophy.id} value={t.trophy.id}>
+                {t.trophy.name}
+              </option>
+            ))}
+          </Select>
         </div>
-      </div>
+      ) : null}
       <div className="table-wrap">
         <table>
           <thead>
@@ -80,8 +105,8 @@ export function ResultsPage({ open }: { open?: string }) {
               <th>Place</th>
               <th>Team</th>
               {parts.map((s, i) => (
-                <th key={i} className="num hide-small">
-                  {sourceName(state, s)}
+                <th key={i} className="num hide-small" {...toned(sourceSection(state, s))}>
+                  <span className={sourceSection(state, s) ? "tone-text" : ""}>{sourceName(state, s)}</span>
                   {trophy.mode === "weighted" ? <div>/ {num(s.weight ?? 0)}</div> : null}
                 </th>
               ))}
@@ -93,8 +118,11 @@ export function ResultsPage({ open }: { open?: string }) {
             {current.rows.map((r) => {
               const team = state.teams.find((t) => t.id === r.teamId)!;
               return (
-                <tr key={r.teamId} className={r.place <= trophy.places ? "podium" : ""}>
-                  <td className="place">{r.place}</td>
+                <tr key={r.teamId} className={r.place <= trophy.places && r.total > 0 ? "podium" : ""}>
+                  <td className="place">
+                    {r.place}
+                    {r.place <= Math.min(3, trophy.places) && r.total > 0 ? <span className={`medal medal-${r.place}`}><Icon name="placing" /></span> : null}
+                  </td>
                   <td>
                     <div className="standing">
                       <button type="button" className="link team" onClick={() => setDetail(r.teamId)}>
@@ -152,6 +180,7 @@ function TeamDialog({ state, results, teamId, trophy, onClose }: { state: CompSt
                 return r ? (
                   <tr key={a.id}>
                     <td>
+                      <SectionMark section={sectionOf(state, a)} small />{" "}
                       <Link href={a.scoring.kind === "tournament" ? `/score/${a.id}` : `/score/${a.id}/${teamId}`}>
                         {a.number}. {a.name}
                       </Link>
@@ -188,7 +217,7 @@ function PublishDialog({ results, onClose }: { results: Results; onClose: () => 
               Take down
             </Button>
           ) : null}
-          <Button kind="main" disabled={task.busy || !chosen.size} onClick={() => void task.run(() => client.put("published", "results", publishResults(state, results, chosen, Date.now())))}>
+          <Button kind="main" icon="publish" disabled={task.busy || !chosen.size} onClick={() => void task.run(() => client.put("published", "results", publishResults(state, results, chosen, Date.now())))}>
             {state.published ? "Publish again with the latest marks" : "Publish"}
           </Button>
         </>
@@ -215,7 +244,7 @@ function PublishDialog({ results, onClose }: { results: Results; onClose: () => 
         <Notice
           kind="good"
           action={
-            <Button className="btn-small" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>
+            <Button icon="copy" className="btn-small" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>
               {copied ? "Copied" : "Copy link"}
             </Button>
           }
@@ -268,7 +297,7 @@ function PenaltiesDialog({ onClose }: { onClose: () => void }) {
         </Field>
         <Problem>{task.error}</Problem>
         <div>
-          <Button kind="main" type="submit" disabled={task.busy || !form.teamId || !form.points || form.points < 0 || !form.reason.trim()}>
+          <Button kind="main" icon="plus" type="submit" disabled={task.busy || !form.teamId || !form.points || form.points < 0 || !form.reason.trim()}>
             Add penalty
           </Button>
         </div>

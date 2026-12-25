@@ -58,6 +58,9 @@ export interface Team {
 export interface Section {
   name: string;
   order: number;
+  /** One of SECTION_COLOURS and SECTION_ICONS. Absent: see sectionColour and sectionIcon. */
+  colour?: string;
+  icon?: string;
 }
 
 export type CriterionKind =
@@ -236,6 +239,9 @@ export interface PublishedResults {
     name: string;
     description?: string;
     division?: string;
+    /** Of the section it is for, if it is for one. */
+    colour?: string;
+    icon?: string;
     max: number;
     rows: { place: number; number: string; team: string; total: number }[];
   }[];

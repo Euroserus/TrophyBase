@@ -2,6 +2,7 @@ export * from "./types.ts";
 export * from "./hlc.ts";
 export * from "./fold.ts";
 export * from "./state.ts";
+export * from "./sections.ts";
 export * from "./scoring.ts";
 export * from "./tournament.ts";
 export * from "./permissions.ts";

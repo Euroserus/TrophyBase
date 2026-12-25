@@ -2,7 +2,8 @@ import { formatPoints, type PublicPage as Page } from "@trophybase/core";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api.ts";
 import { clock, dateRange } from "../lib/format.ts";
-import { Empty, Notice, Tabs, TeamNumber } from "../ui.tsx";
+import { SectionMark } from "../icons.tsx";
+import { Empty, Icon, Notice, Select, TeamNumber } from "../ui.tsx";
 
 /** Results the organisers chose to publish. Open to anyone with the link. */
 export function PublicPage({ code }: { code: string }) {
@@ -44,10 +45,30 @@ export function PublicPage({ code }: { code: string }) {
       </header>
       <main className="page">
         {error === "offline" ? <Notice kind="warn">No connection. {page ? "These may not be the latest results." : "Trying again shortly."}</Notice> : null}
-        {page && !results ? <Empty title="Results are not out yet">They appear here as soon as the organisers publish them.</Empty> : null}
+        {page && !results ? <Empty icon="time" title="Results are not out yet">They appear here as soon as the organisers publish them.</Empty> : null}
         {results ? (
           <>
-            <Tabs label="Trophies" value={open} onChange={setOpen} options={results.trophies.map((t, i) => [String(i), t.name])} />
+            {results.trophies.length > 1 ? (
+              <Select aria-label="Trophy" className="input fit" value={open} onChange={(e) => setOpen(e.target.value)}>
+                {results.trophies.map((t, i) => (
+                  <option key={i} value={i}>
+                    {t.name}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+            {trophy ? (
+              <div className="with-mark" data-tone={trophy.colour}>
+                {trophy.colour ? (
+                  <SectionMark section={{ name: "", order: 1, colour: trophy.colour, icon: trophy.icon }} />
+                ) : (
+                  <span className="mark">
+                    <Icon name="trophy" />
+                  </span>
+                )}
+                <h2>{trophy.name}</h2>
+              </div>
+            ) : null}
             {trophy ? (
               <div className="table-wrap">
                 <table>
@@ -61,7 +82,10 @@ export function PublicPage({ code }: { code: string }) {
                   <tbody>
                     {trophy.rows.map((r, i) => (
                       <tr key={i} className={r.place <= 3 ? "podium" : ""}>
-                        <td className="place">{r.place}</td>
+                        <td className="place">
+                          {r.place}
+                          {r.place <= 3 ? <span className={`medal medal-${r.place}`}><Icon name="placing" /></span> : null}
+                        </td>
                         <td>
                           <span className="team">
                             <TeamNumber n={r.number} /> {r.team}

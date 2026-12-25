@@ -1,4 +1,5 @@
 import type { CompState, WithId } from "./state.ts";
+import { sectionColour, sectionIcon, sectionOfTrophy } from "./sections.ts";
 import { sheetKey } from "./state.ts";
 import { tournamentStandings } from "./tournament.ts";
 import type {
@@ -11,6 +12,7 @@ import type {
   Outcome,
   PublishedResults,
   Scoring,
+  Section,
   Sheet,
   Team,
   Trophy,
@@ -427,6 +429,8 @@ export function formatPoints(n: number, decimals: number): string {
   return clean(n).toFixed(decimals);
 }
 
+const lookOf = (s: Section | undefined) => (s ? { colour: sectionColour(s), icon: sectionIcon(s) } : {});
+
 export function publishResults(state: CompState, results: Results, trophyIds: ReadonlySet<Id>, at: number): PublishedResults {
   const { name, theme, venue, startDate, endDate, accent, decimals, footnote } = state.settings;
   const teams = new Map(state.teams.map((t) => [t.id, t]));
@@ -440,6 +444,7 @@ export function publishResults(state: CompState, results: Results, trophyIds: Re
         name: t.trophy.name,
         description: t.trophy.description,
         division: t.trophy.divisionId ? divisions.get(t.trophy.divisionId) : undefined,
+        ...lookOf(sectionOfTrophy(state, t.trophy)),
         max: t.max,
         rows: t.rows.map((r) => ({
           place: r.place,

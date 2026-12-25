@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { plural } from "../lib/format.ts";
 import { Support } from "../lib/support.tsx";
-import { Button, Input } from "../ui.tsx";
+import { Button, Icon, Input, type IconName } from "../ui.tsx";
 
 const GITHUB = "https://github.com/Euroserus/TrophyBase";
 const EVENT_GUIDE = `${GITHUB}/blob/main/docs/event-guide.md`;
@@ -43,10 +43,24 @@ const device: Device = (() => {
 })();
 
 export function LandingPage() {
-  // The page arrives after the browser has already looked for the part an address points to.
+  // The page arrives after the browser has already looked for the part an address points to, and
+  // that part may still be shut.
   useEffect(() => {
-    const part = document.getElementById(location.hash.slice(1));
-    if (part) void document.fonts.ready.then(() => part.scrollIntoView({ behavior: "instant" }));
+    const show = (behavior: ScrollBehavior) => {
+      const part = document.getElementById(location.hash.slice(1));
+      if (part instanceof HTMLDetailsElement) part.open = true;
+      if (part) void document.fonts.ready.then(() => part.scrollIntoView({ behavior }));
+    };
+    const changed = () => show("auto");
+    // Choosing the same link again does not change the address, but the part may have been shut since.
+    const again = (e: MouseEvent) => (e.target as Element).closest?.(`a[href="${location.hash || "#"}"]`) && changed();
+    show("instant");
+    addEventListener("hashchange", changed);
+    document.addEventListener("click", again);
+    return () => {
+      removeEventListener("hashchange", changed);
+      document.removeEventListener("click", again);
+    };
   }, []);
   return (
     <div className="lp">
@@ -57,11 +71,14 @@ export function LandingPage() {
       <main id="main">
         <Opening />
         <HowItWorks />
-        <Ways />
-        <Safe />
-        <Scoring />
-        <Accounts />
-        <Questions />
+        <div className="lp-parts lp-in">
+          <h2>Good to know</h2>
+          <Ways />
+          <Safe />
+          <Scoring />
+          <Accounts />
+          <Questions />
+        </div>
         <section className="lp-band lp-close">
           <div className="lp-in">
             <h2>Set one up and try it</h2>
@@ -179,10 +196,12 @@ function Actions() {
     <div className="lp-actions">
       <div className="lp-buttons">
         <Link className="btn btn-main btn-big" href="/new">
+          <Icon name="plus" />
           Create a competition online
         </Link>
         {device === "windows" || device === "mac" ? (
           <a className="btn btn-big" href={`/api/download/${device}`}>
+            <Icon name="download" />
             Download for {device === "mac" ? "Mac" : "Windows"}
           </a>
         ) : null}
@@ -211,6 +230,36 @@ function Shot({ name, alt, phone, eager }: { name: keyof typeof SHOTS; alt: stri
   );
 }
 
+/** One subject, shut until somebody wants to know. Links to its id open it. */
+function Part({ id, icon, title, text, children }: { id: string; icon: IconName; title: string; text: string; children: ReactNode }) {
+  return (
+    <details className="lp-part" id={id}>
+      <summary>
+        <span className="mark">
+          <Icon name={icon} />
+        </span>
+        <span>
+          <h3>{title}</h3>
+          <span>{text}</span>
+        </span>
+        <Icon name="open" />
+      </summary>
+      <div className="lp-part-body">{children}</div>
+    </details>
+  );
+}
+
+/** The rest of the story, for whoever wants it. */
+const More = ({ children }: { children: ReactNode }) => (
+  <details className="more-options lp-more">
+    <summary>
+      <Icon name="plus" />
+      More about this
+    </summary>
+    <div className="stack">{children}</div>
+  </details>
+);
+
 function Phase({ when, children }: { when: string; children: ReactNode }) {
   return (
     <section className="lp-phase">
@@ -232,10 +281,13 @@ function HowItWorks() {
         <Phase when="Before the weekend">
           <article className="lp-step lp-step-wide-shot">
             <div>
-              <h4>Start from something you already have</h4>
+              <h4>
+                <Icon name="template" /> Start from something you already have
+              </h4>
               <p>
                 <strong>A template.</strong> Kon-Tiki Raft, Kon-Tiki Fringe, Beaver Rose and Gordon Shield are built in, with their activities, marks and trophies. Change whatever is different this year. Other organisers can share templates on the website too.
               </p>
+              <More>
               <p>
                 <strong>Your mark sheets as text.</strong> Paste them from a Word document. A numbered line becomes an activity, and each line with a number after it becomes something to mark:
               </p>
@@ -243,15 +295,21 @@ function HowItWorks() {
               <p>
                 <strong>The old Access scoring file.</strong> The app reads its activities and trophies, and last year's teams and marks if you want them. This needs a Windows PC with Microsoft Office.
               </p>
+              </More>
             </div>
             <Shot name="new" alt="The New competition page, with cards for each template: how many activities and trophies it has and what it is for." />
           </article>
 
           <article className="lp-step lp-step-badge">
             <div>
-              <h4>Add the teams, then the people</h4>
-              <p>Paste the team list from your spreadsheet. Then add your helpers. Judges are given only the activities they mark. Department heads look after the judges and marks of their own section. Scorers can fill in any sheet, and viewers can look but not change anything.</p>
-              <p>Each person gets a username and a password, or a QR badge you print. Scanning the badge with a phone's camera signs them in, with nothing to type.</p>
+              <h4>
+                <Icon name="addPerson" /> Add the teams, then the people
+              </h4>
+              <p>Paste the team list from your spreadsheet. Then add your helpers, if you want judges to mark on their own phones. A printed QR badge signs them in, with nothing to type.</p>
+              <More>
+                <p>Judges are given only the activities they mark. Department heads look after the judges and marks of their own section. Scorers can fill in any sheet, and viewers can look but not change anything.</p>
+                <p>Each person gets a username and a password, or a QR badge you print.</p>
+              </More>
             </div>
             <Shot name="badge" alt="A judge's badge: a QR code next to the name Sam Bosun, the word Judge, and the activities they mark." />
           </article>
@@ -262,13 +320,20 @@ function HowItWorks() {
             <Shot name="phone-offline" phone alt="The same mark sheet with no signal. The button at the top right says Offline and how many marks are kept on the phone." />
             <div>
               <div>
-                <h4>Judges mark on their phones</h4>
+                <h4>
+                <Icon name="phone" /> Judges mark on their phones
+              </h4>
                 <p>A judge picks an activity and a team, and taps a number for each thing on the sheet. The total adds up as they go. When they hand the sheet in, TrophyBase points out anything still blank and opens the next team.</p>
               </div>
               <div>
-                <h4>No signal? They carry on</h4>
-                <p>Every mark is stored on the phone first and sent afterwards. Out of range, the button at the top right turns yellow and counts what is waiting. The judge can close the browser, open it again and keep marking.</p>
+                <h4>
+                <Icon name="offline" /> No signal? They carry on
+              </h4>
+                <p>Every mark is stored on the phone first and sent afterwards, by itself, once there is signal again.</p>
+                <More>
+                <p>Out of range, the button at the top right turns yellow and counts what is waiting. The judge can close the browser, open it again and keep marking.</p>
                 <p>Back in range, the marks go up by themselves and the button says <em>All sent</em>. A judge who never gets a signal can hand the marks to the scoring PC over its Wi-Fi, or save them to a file and pass that on.</p>
+                </More>
                 <p className="lp-aside">The phone has to open the website and sign in once while it still has signal. Do that before people leave for the campsite.</p>
               </div>
             </div>
@@ -276,19 +341,27 @@ function HowItWorks() {
 
           <article className="lp-step lp-step-wide-shot">
             <div>
-              <h4>Scorers see what is missing, and settle what does not match</h4>
+              <h4>
+                <Icon name="progress" /> Scorers see what is missing, and settle what does not match
+              </h4>
               <p>The Progress page shows every activity against every team, so you can see on Saturday afternoon which judge still owes you a sheet.</p>
-              <p>If two people gave different marks for the same thing, TrophyBase does not quietly pick one. It shows both, says who gave each, and asks a scorer to choose.</p>
-              <p>When an activity is final, lock it. Marks that turn up late for a locked activity are held for an admin to accept or leave out.</p>
+              <More>
+                <p>If two people gave different marks for the same thing, TrophyBase does not quietly pick one. It shows both, says who gave each, and asks a scorer to choose.</p>
+                <p>When an activity is final, lock it. Marks that turn up late for a locked activity are held for an admin to accept or leave out.</p>
+              </More>
             </div>
             <Shot name="disagreement" alt="A disagreement to settle: Sam Bosun gave 13 and Alex Rigger gave 11 for the same lashings. A scorer picks one." />
           </article>
 
           <article className="lp-step lp-step-wide-shot">
             <div>
-              <h4>Paper is still welcome</h4>
+              <h4>
+                <Icon name="file" /> Paper is still welcome
+              </h4>
               <p>Print blank judge sheets with a column for every team. When they come back, a scorer opens the activity as a table and types the marks straight in, using the arrow keys to move about.</p>
-              <p>If there is no time for every line, type in just the total from the bottom of the sheet.</p>
+              <More>
+                <p>If there is no time for every line, type in just the total from the bottom of the sheet.</p>
+              </More>
             </div>
             <Shot name="table" alt="One activity as a table with a row for each team and a box for each mark, for typing in paper sheets." />
           </article>
@@ -296,16 +369,15 @@ function HowItWorks() {
 
         <Phase when="At the end">
           <article className="lp-step lp-step-stacked">
-            <h4>The standings are already there</h4>
-            <div className="lp-two">
-              <div>
-                <p>Every trophy has its own table, worked out again with each mark that comes in. It says how many sheets are still outstanding, so nobody announces a result too early. Tap a team to see what its total is made of.</p>
-              </div>
-              <div>
+            <h4>
+                <Icon name="results" /> The standings are already there
+              </h4>
+            <p>Every trophy has its own table, worked out again with each mark that comes in. It says how many sheets are still outstanding, so nobody announces a result too early.</p>
+            <More>
+                <p>Tap a team to see what its total is made of.</p>
                 <p>Teams on the same total are compared on the tie-breakers you chose, such as construction marks. If they are still equal, they share the place. Penalties for breaking competition rules are listed with a reason and come off the trophies you say they should.</p>
                 <p>When you are happy, freeze the marks. Judges and scorers can then change nothing more.</p>
-              </div>
-            </div>
+            </More>
             <Shot name="results" alt="Standings for a trophy: place, team number, team name and total for each team, with the top three highlighted." />
           </article>
         </Phase>
@@ -325,13 +397,13 @@ function HowItWorks() {
         <div>
           <h3>Then hand everything out</h3>
           <dl className="lp-list">
-            <dt>Print, or save as PDF</dt>
+            <dt><Icon name="print" /> Print, or save as PDF</dt>
             <dd>Standings, a page of winners for the parade, and a score sheet for each team with its marks, places and comments.</dd>
-            <dt>Export</dt>
+            <dt><Icon name="table" /> Export</dt>
             <dd>Any table, or all the marks at once, as a file that opens in Excel.</dd>
-            <dt>Publish</dt>
+            <dt><Icon name="publish" /> Publish</dt>
             <dd>Put the standings you choose at a link that anyone can open. Until you do, the public sees nothing. This needs the competition to be online.</dd>
-            <dt>Use it again</dt>
+            <dt><Icon name="template" /> Use it again</dt>
             <dd>Save the activities and trophies as a template for next year, without this year's teams and marks.</dd>
           </dl>
         </div>
@@ -379,10 +451,8 @@ function Routes({ parts, paths, backup, label }: { parts: Part[]; paths: Path[];
 
 function Ways() {
   return (
-    <section className="lp-tint" id="ways">
-      <div className="lp-section lp-in">
+    <Part id="ways" icon="cloud" title="Four ways to run it" text="On the website, on a PC without internet, or both">
         <header className="lp-intro">
-          <h2>Four ways to run it</h2>
           <p>It depends on the signal at your venue. You can change your mind later: a competition on a PC can be copied to the website, and one on the website can be brought down to a PC.</p>
         </header>
         <ul className="lp-ways">
@@ -424,16 +494,14 @@ function Ways() {
           <p>Phones open the PC's address by scanning a code on its screen, and this never needs internet. But phones will not fully install a web app from an address like that. Marks stay safe on the phone, yet the page may not open again until the phone is back near the PC. If your judges walk far, let them sign in on the website before the event instead.</p>
           <p>Windows will ask whether to let TrophyBase use the network. Allow both private and public networks, or phones cannot connect.</p>
         </div>
-      </div>
-    </section>
+    </Part>
   );
 }
 
 function Safe() {
   return (
-    <section className="lp-section lp-in" id="safe">
+    <Part id="safe" icon="verified" title="Why marks do not get lost" text="Every mark is in up to four places, and nothing is overwritten">
       <header className="lp-intro">
-        <h2>Why marks do not get lost</h2>
         <p>A mark is copied from place to place, never moved. With a scoring PC and the website together, it ends up in four.</p>
       </header>
       <ol className="lp-copies">
@@ -485,7 +553,7 @@ function Safe() {
           </tr>
         </tbody>
       </table>
-    </section>
+    </Part>
   );
 }
 
@@ -497,35 +565,33 @@ const templates = TEMPLATES.filter((t) => t.id !== "blank").map((t) => {
 
 function Scoring() {
   return (
-    <section className="lp-tint" id="scoring">
-      <div className="lp-section lp-in">
+    <Part id="scoring" icon="sum" title="What it can score" text="Mark sheets, times, places and tournaments, with templates ready to use">
         <header className="lp-intro">
-          <h2>What it can score</h2>
           <p>Raft building, patrol camps, cooking, relays, ball games. Each activity is scored in whichever of these ways fits it.</p>
         </header>
         <div className="lp-kinds">
           <article>
-            <h3>Mark sheets</h3>
+            <h3><Icon name="criteria" /> Mark sheets</h3>
             <p>A list of things to judge, each with its own marks: a score out of 10, a yes or no, so many points for each item, points off for each fault, or a choice between levels. Several judges can mark the same team, and the average counts.</p>
           </article>
           <article>
-            <h3>Times, distances and counts</h3>
+            <h3><Icon name="timed" /> Times, distances and counts</h3>
             <p>Type in what was measured. The best of several attempts can count, or their sum or average. You decide how a result becomes points: by place, by bands, or in proportion.</p>
           </article>
           <article>
-            <h3>Finishing places</h3>
+            <h3><Icon name="placing" /> Finishing places</h3>
             <p>Type in who came first, second and third. You set the points for each place, for finishing, and for having tried.</p>
           </article>
           <article>
-            <h3>Tournaments</h3>
+            <h3><Icon name="tournament" /> Tournaments</h3>
             <p>TrophyBase draws the pools and makes the list of matches. Judges tap the winner or type the score. The best of each pool go through to the knockout rounds and the final.</p>
           </article>
           <article>
-            <h3>Trophies add it up your way</h3>
+            <h3><Icon name="trophy" /> Trophies add it up your way</h3>
             <p>A trophy can count everything, one section such as cooking, or a few activities. Parts can simply be added, or each be given a share: 25% for crafts, 15% for volleyball, and so on.</p>
           </article>
           <article>
-            <h3>Seniors and juniors apart</h3>
+            <h3><Icon name="divisions" /> Seniors and juniors apart</h3>
             <p>Put teams in divisions, each with its own trophies and places. They can still do the same activities. A team that is excused from something is not marked down for it.</p>
           </article>
         </div>
@@ -542,16 +608,14 @@ function Scoring() {
           ))}
         </ul>
         <p>Running something else? Start with an empty competition and add your own activities.</p>
-      </div>
-    </section>
+    </Part>
   );
 }
 
 function Accounts() {
   return (
-    <section className="lp-section lp-in lp-accounts" id="accounts">
+    <Part id="accounts" icon="user" title="Accounts and cost" text="Free. You only need an account to put a competition online">
       <header className="lp-intro">
-        <h2>Accounts and cost</h2>
         <p>
           The app is free and open source, under the <a href={`${GITHUB}/blob/main/LICENSE`}>MIT licence</a>. Anyone may use it, read the <a href={GITHUB}>code</a> and change it.
         </p>
@@ -584,16 +648,14 @@ function Accounts() {
           </tr>
         </tbody>
       </table>
-    </section>
+    </Part>
   );
 }
 
 function Questions() {
   return (
-    <section className="lp-tint" id="questions">
-      <div className="lp-section lp-in lp-questions">
-        <h2>Questions people ask</h2>
-        <div>
+    <Part id="questions" icon="help" title="Questions people ask" text="iPhones, Access files, who sees the marks, and warnings when installing">
+        <div className="lp-questions">
           <details>
             <summary>Does it work on an iPhone?</summary>
             <p>Yes, and on Android. It runs in the browser, so there is nothing to get from an app store.</p>
@@ -628,8 +690,7 @@ function Questions() {
             <p>No. Print blank sheets for anyone who prefers paper, and let a scorer type them in. Phones and paper can be mixed, even for the same activity.</p>
           </details>
         </div>
-      </div>
-    </section>
+    </Part>
   );
 }
 

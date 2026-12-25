@@ -1,4 +1,4 @@
-import { CODE_PATTERN, MIN_PASSWORD, randomId, USERNAME_PATTERN, type AccountStatus, type Session, type Template, type TemplateCard } from "@trophybase/core";
+import { CODE_PATTERN, MIN_PASSWORD, randomId, USERNAME_PATTERN, type AccountStatus, type Section, type Session, type Template, type TemplateCard } from "@trophybase/core";
 import { TEMPLATES } from "@trophybase/templates";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -10,7 +10,8 @@ import { plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { fromAccess, type AccessExport } from "../lib/import-access.ts";
 import { onScoringPc } from "../lib/place.ts";
-import { Button, Check, Field, Input, Notice, PickFile, Problem } from "../ui.tsx";
+import { SectionMark } from "../icons.tsx";
+import { Button, Check, Field, Icon, Input, MoreOptions, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
 
 interface Choice {
@@ -111,10 +112,18 @@ export function NewPage() {
       go(`/c/${encodeURIComponent(saved.sid)}/setup`, { replace: true });
     });
 
-  const card = (id: string, t: { name: string; summary: string; author?: string }, get: () => Promise<Choice>, extra?: string) => (
+  const card = (id: string, t: { name: string; summary: string; author?: string; docs?: Template["docs"] }, get: () => Promise<Choice>, extra?: string) => (
     <button key={id} type="button" className="card" aria-pressed={picked === id} disabled={loading.busy} onClick={() => pick(id, get)}>
-      <strong>{t.name}</strong>
+      <strong className="with-mark">
+        <Icon name={id === "blank" ? "plus" : "template"} />
+        {t.name}
+      </strong>
       <span className="small soft">{t.summary}</span>
+      {t.docs && id !== "blank" ? (
+        <span className="row" style={{ gap: ".3rem" }}>
+          {t.docs.flatMap((d) => (d.entity === "section" ? [<SectionMark key={d.key} section={d.data as Section} small />] : []))}
+        </span>
+      ) : null}
       {extra ? <span className="small">{extra}</span> : null}
     </button>
   );
@@ -158,6 +167,7 @@ export function NewPage() {
             </div>
           </>
         ) : null}
+        <MoreOptions label="From a file" used={picked === "file" || picked === "access"}>
         <div className="row">
           <PickFile
             label="Open a template file"
@@ -177,6 +187,7 @@ export function NewPage() {
           ) : null}
           {picked === "file" || picked === "access" ? <span className="tag tag-good">{choice!.name} is ready</span> : null}
         </div>
+        </MoreOptions>
         <Problem>{loading.error}</Problem>
       </section>
 
@@ -225,7 +236,7 @@ export function NewPage() {
               </div>
               <Problem>{problem ?? task.error}</Problem>
               <div>
-                <Button kind="main" big type="submit" disabled={task.busy || !!problem}>
+                <Button kind="main" icon="check" big type="submit" disabled={task.busy || !!problem}>
                   {task.busy ? "Creating…" : "Create competition"}
                 </Button>
               </div>

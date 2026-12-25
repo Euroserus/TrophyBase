@@ -1,5 +1,6 @@
 /**
  * Drives the built Windows app through its own webview: `node tests/desktop.mjs [old.accdb]`.
+ * APP names another copy, for when that one is in use.
  * Uses throw-away storage, so it is safe on a PC that has real competitions.
  */
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { remove, tempDir } from "./servers.mjs";
 const accdb = process.argv[2];
 const home = tempDir();
 mkdirSync("test-results", { recursive: true });
-const app = spawn("target/release/trophybase-desktop.exe", [], {
+const app = spawn(process.env.APP ?? "target/release/trophybase-desktop.exe", [], {
   env: { ...process.env, TROPHYBASE_DATA: home, WEBVIEW2_USER_DATA_FOLDER: join(home, "webview"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" },
 });
 let failed = false;
@@ -29,6 +30,7 @@ try {
   await page.getByRole("link", { name: "New competition" }).click();
   if (accdb) {
     const picker = page.waitForEvent("filechooser");
+    await page.getByText("From a file").click();
     await page.getByRole("button", { name: /old Access file/ }).click();
     await (await picker).setFiles(accdb);
     await page.getByText(/is ready$/).waitFor();
@@ -47,7 +49,9 @@ try {
     await page.screenshot({ path: "test-results/21-desktop-results.png" });
     console.log("  ✔ the old competition's standings:", (await page.locator("tbody tr").first().innerText()).replace(/\s+/g, " "));
   }
-  await page.getByRole("link", { name: "Backup" }).click();
+  await page.locator(".nav .menu > summary").click();
+  await page.getByRole("link", { name: "Backup", exact: true }).click();
+  await page.getByRole("heading", { name: "Automatic backups" }).click();
   await page.getByRole("button", { name: "Back up now" }).click();
   await page.getByText(/Last checked just now/).waitFor();
   assert.ok(existsSync(join(home, "backups", "OLD26")));
@@ -67,8 +71,8 @@ try {
   await closed;
   console.log("  ✔ prize-giving has a window of its own, which goes away with it");
   await page.goto(new URL("/app", page.url()).href);
+  await page.getByRole("button", { name: /^Backups Checked/ }).click();
   await page.getByRole("button", { name: "Choose…" }).waitFor();
-  await page.getByText("Up to date").waitFor();
   await page.screenshot({ path: "test-results/25-desktop-home.png", fullPage: true });
   console.log("  ✔ the start page tells how the scoring PC is doing");
   await page.keyboard.press("Control+n");

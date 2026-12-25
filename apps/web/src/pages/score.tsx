@@ -20,6 +20,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { describeScoring, formatTime, formatValue, num, ordinal, parseNumber, parseTime, plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useDoc, usePreference } from "../lib/hooks.ts";
+import { kindIcon, SectionMark, sectionOf, toned } from "../icons.tsx";
 import { Button, Confirm, Empty, Field, Icon, Input, Notice, NumberInput, PageHead, Select, Tabs, TeamNumber, Textarea } from "../ui.tsx";
 import { TournamentPage } from "./tournament.tsx";
 
@@ -49,6 +50,9 @@ function ActivityList() {
   const access = useAccess();
   const [search, setSearch] = useState("");
   const [mineOnly, setMineOnly] = usePreference("unfinished-only", false);
+  const client = useClient();
+  // Sections somebody opened or shut themselves. The others are open until everything in them is done.
+  const [folded, setFolded] = usePreference<Record<string, boolean>>(`folded-${client.session.compId}`, {});
   const list = state.activities.filter((a) => a.status !== "draft" && access.scope.has(a.id));
   const results = useMemo(() => new Map(list.map((a) => [a.id, scoreActivity(state, a)])), [state, access]);
   const done = (a: WithId<Activity>) => [...results.get(a.id)!.rows.values()].filter(finished).length;
@@ -66,20 +70,31 @@ function ActivityList() {
           <div className="grow">
             <Input type="search" aria-label="Find an activity" placeholder="Find an activity by name or number" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-          <Button aria-pressed={mineOnly} className="btn-toggle nowrap" onClick={() => setMineOnly(!mineOnly)}>
+          <Button icon="progress" aria-pressed={mineOnly} className="btn-toggle nowrap" onClick={() => setMineOnly(!mineOnly)}>
             Unfinished only
           </Button>
         </div>
       ) : null}
       {!list.length ? (
-        <Empty title={state.activities.length ? "No activities are assigned to you yet" : "No activities yet"}>
+        <Empty icon="activities" title={state.activities.length ? "No activities are assigned to you yet" : "No activities yet"}>
           <p>{access.at("admin") ? "Add them under Set up." : "Ask the organisers to assign you, then check back here."}</p>
         </Empty>
       ) : null}
       {list.length && !shown.length ? <Empty title={words ? "Nothing matches" : "Everything is marked"} /> : null}
-      {groups.map(({ s, items }) => (
-        <section key={s?.id ?? "none"} className="stack-s">
-          {groups.length > 1 || s ? <h2>{s?.name ?? "Other"}</h2> : null}
+      {groups.map(({ s, items }) => {
+        const id = s?.id ?? "none";
+        const ready = items.filter((a) => done(a) === results.get(a.id)!.rows.size && done(a) > 0).length;
+        const open = !!words || groups.length === 1 || !(folded[id] ?? ready === items.length);
+        return (
+        <details key={id} className="group" open={open} onToggle={(e) => e.currentTarget.open !== open && !words && setFolded({ ...folded, [id]: !e.currentTarget.open })} {...toned(s)}>
+          <summary className="with-mark">
+            <SectionMark section={s} />
+            <h2>{s?.name ?? "Other"}</h2>
+            <span className="soft">
+              {ready} of {items.length} done
+            </span>
+            <Icon name="open" />
+          </summary>
           <ul className="list list-wide">
             {items.map((a) => {
               const total = results.get(a.id)!.rows.size;
@@ -92,7 +107,12 @@ function ActivityList() {
                       <strong>{a.name}</strong>
                       <span>{[a.opens && `${a.opens}${a.closes ? `–${a.closes}` : ""}`, a.location, `out of ${num(results.get(a.id)!.max)}`].filter(Boolean).join(" · ")}</span>
                     </span>
-                    {a.status === "locked" ? <span className="tag">Locked</span> : null}
+                    {a.status === "locked" ? (
+                      <span className="tag">
+                        <Icon name="lock" />
+                        Locked
+                      </span>
+                    ) : null}
                     <span className="meter">
                       {n} of {total}
                       <i style={{ "--done": `${total ? (n / total) * 100 : 0}%` } as object} />
@@ -102,8 +122,9 @@ function ActivityList() {
               );
             })}
           </ul>
-        </section>
-      ))}
+        </details>
+        );
+      })}
     </main>
   );
 }
@@ -139,7 +160,11 @@ function ActivityPage({ id }: { id: Id }) {
             ← All activities
           </Link>
         }
-        title={`${activity.number}. ${activity.name}`}
+        title={
+          <span className="with-mark">
+            <SectionMark section={sectionOf(state, activity)} /> {activity.number}. {activity.name}
+          </span>
+        }
         actions={
           !tournament && access.runs(id) ? (
             <Tabs
@@ -147,26 +172,28 @@ function ActivityPage({ id }: { id: Id }) {
               value={view}
               onChange={setView}
               options={[
-                ["list", "Team by team"],
-                ["table", "Whole table"],
+                ["list", <><Icon name="teams" /> Team by team</>],
+                ["table", <><Icon name="table" /> Whole table</>],
               ]}
             />
           ) : null
         }
       >
-        {describeScoring(activity)}, out of {num(result.max)}
+        <Icon name={kindIcon(activity)} /> {describeScoring(activity)}, out of {num(result.max)}
         {result.worth !== result.max ? `, worth ${num(result.worth)}` : ""}
       </PageHead>
       {activity.instructions ? (
         <details className="panel" open={!access.runs(id)}>
-          <summary>Judge's instructions</summary>
+          <summary>
+            <Icon name="book" /> Judge's instructions
+          </summary>
           <p className="pre" style={{ marginTop: ".5rem" }}>
             {activity.instructions}
           </p>
         </details>
       ) : null}
       {blocked ? <Notice kind="warn">{blocked}</Notice> : null}
-      {!state.teams.length ? <Empty title="No teams yet">Teams are added under Set up.</Empty> : null}
+      {!state.teams.length ? <Empty icon="teams" title="No teams yet">Teams are added under Set up.</Empty> : null}
       {tournament ? (
         <TournamentPage activity={activity} result={result} blocked={!!blocked} />
       ) : view === "table" && access.runs(id) ? (
@@ -207,14 +234,14 @@ function TeamList({ activity, result }: { activity: WithId<Activity>; result: Ac
                   <strong>{t.name}</strong>
                   {r.outcome ? <span>{OUTCOMES[r.outcome]}</span> : r.value !== null && activity.scoring.kind !== "criteria" ? <span>{formatValue(activity.scoring, r.value)}</span> : null}
                 </span>
-                {client.isWaiting("sheet", sheetKey(activity.id, t.id)) ? <span className="tag">On this device</span> : null}
-                {r.warnings.length ? <span className="tag tag-bad">Check</span> : null}
+                {client.isWaiting("sheet", sheetKey(activity.id, t.id)) ? <span className="tag"><Icon name="sending" /> On this device</span> : null}
+                {r.warnings.length ? <span className="tag tag-bad"><Icon name="bad" /> Check</span> : null}
                 {sheet?.status === "verified" ? (
-                  <span className="tag tag-good">Verified</span>
+                  <span className="tag tag-good"><Icon name="verified" /> Verified</span>
                 ) : finished(r) ? (
-                  <span className="tag tag-good">Done</span>
+                  <span className="tag tag-good"><Icon name="check" /> Done</span>
                 ) : r.progress === "partial" ? (
-                  <span className="tag tag-warn">Started</span>
+                  <span className="tag tag-warn"><Icon name="score" /> Started</span>
                 ) : null}
                 <span className="total-cell num">{r.progress === "none" ? "–" : num(r.points)}</span>
               </Link>
@@ -255,6 +282,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
   const optional = activity.scoring.kind === "measure"; // spare attempts are allowed
   const typedTotal = typeof sheet.total === "number";
   const save = (change: Partial<Sheet>) => void client.update("sheet", key, change, { status: "open" }).catch(() => {});
+  const section = sectionOf(state, activity);
 
   const handIn = () => {
     save({ status: "done" });
@@ -264,7 +292,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
   };
 
   return (
-    <main className="page page-narrow page-sheet">
+    <main className="page page-narrow page-sheet" {...toned(section)}>
       <div className="sheet-top">
         <Link className="crumb" href={`/score/${activityId}`}>
           ← {activity.name}
@@ -278,8 +306,8 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
         <TeamNumber n={team.number} size="big" />
         <div>
           <h2>{team.name}</h2>
-          <span className="soft">
-            {activity.number}. {activity.name}
+          <span className="soft with-mark">
+            <SectionMark section={section} small /> {activity.number}. {activity.name}
           </span>
         </div>
       </div>
@@ -304,7 +332,9 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
       ) : null}
       {activity.instructions ? (
         <details>
-          <summary>Judge's instructions</summary>
+          <summary>
+            <Icon name="book" /> Judge's instructions
+          </summary>
           <p className="pre small" style={{ marginTop: ".5rem" }}>
             {activity.instructions}
           </p>
@@ -318,7 +348,7 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
 
       <div className="row">
         {!more ? (
-          <Button kind="quiet" onClick={() => setMore(true)}>
+          <Button kind="quiet" icon="more" onClick={() => setMore(true)}>
             Comment, penalty or no-show…
           </Button>
         ) : null}
@@ -340,17 +370,20 @@ function SheetPage({ activityId, teamId }: { activityId: Id; teamId: Id }) {
             </div>
           ) : null}
         </div>
-        {!blocked && access.runs(activityId) && sheet.status === "done" ? <Button onClick={() => save({ status: "verified" })}>Verify</Button> : null}
+        {!blocked && access.runs(activityId) && sheet.status === "done" ? <Button icon="verified" onClick={() => save({ status: "verified" })}>Verify</Button> : null}
         {sheet.status === "open" ? (
-          <Button kind="main" big disabled={!!blocked || !row} onClick={() => (blanks && !typedTotal && !sheet.outcome && !(optional && row?.value != null) ? setAsking(true) : handIn())}>
+          <Button kind="main" big icon="check" disabled={!!blocked || !row} onClick={() => (blanks && !typedTotal && !sheet.outcome && !(optional && row?.value != null) ? setAsking(true) : handIn())}>
             Hand in
           </Button>
         ) : (
           <>
-            <span className="tag tag-good">{sheet.status === "verified" ? "Verified" : "Handed in"}</span>
+            <span className="tag tag-good">
+              <Icon name={sheet.status === "verified" ? "verified" : "check"} /> {sheet.status === "verified" ? "Verified" : "Handed in"}
+            </span>
             {next ? (
               <Link className="btn btn-main" href={`/score/${activityId}/${next.id}`} onClick={() => scrollTo(0, 0)}>
                 Next: {next.number}
+                <Icon name="right" />
               </Link>
             ) : null}
           </>
@@ -414,8 +447,8 @@ function CriterionInput({ criterion: c, cell, disabled, onMark }: { criterion: C
     input = (
       <div className="keys keys-two">
         {([["Yes", 1], ["No", 0]] as const).map(([label, n]) => (
-          <button key={n} type="button" className="key" disabled={disabled} aria-pressed={v !== null && !!v === !!n} onClick={() => toggle(n)}>
-            {label}
+          <button key={n} type="button" className="key with-icon" disabled={disabled} aria-pressed={v !== null && !!v === !!n} onClick={() => toggle(n)}>
+            <Icon name={n ? "check" : "close"} /> {label}
           </button>
         ))}
       </div>
@@ -643,19 +676,19 @@ function TableEntry({ activity, result, blocked }: { activity: WithId<Activity>;
                     <ValueInput label={`${t.name}, total only`} value={sheet.total ?? null} time={false} disabled={blocked} data-at={`${r},${columns.length}`} onChange={(v) => save({ total: v, status: v === null ? sheet.status : "done" })} />
                   </td>
                   <td className="num total-cell">
-                    {row.warnings.length ? <span className="tag tag-bad" title={row.warnings.join("\n")}>Check</span> : null} {row.progress === "none" ? "–" : num(row.points)}
+                    {row.warnings.length ? <span className="tag tag-bad" title={row.warnings.join("\n")}><Icon name="bad" /> Check</span> : null} {row.progress === "none" ? "–" : num(row.points)}
                   </td>
                   <td className="nowrap">
                     {row.outcome ? (
                       <span className="tag tag-warn">{OUTCOMES[row.outcome]}</span>
                     ) : sheet.status === "verified" ? (
-                      <span className="tag tag-good">Verified</span>
+                      <span className="tag tag-good"><Icon name="verified" /> Verified</span>
                     ) : finished(row) ? (
-                      <Button className="btn-small" tabIndex={-1} disabled={blocked} onClick={() => save({ status: "verified" })}>
+                      <Button icon="verified" className="btn-small" tabIndex={-1} disabled={blocked} onClick={() => save({ status: "verified" })}>
                         Verify
                       </Button>
                     ) : row.progress === "partial" ? (
-                      <Button className="btn-small" tabIndex={-1} disabled={blocked} title="Blanks count as 0" onClick={() => save({ status: "done" })}>
+                      <Button icon="check" className="btn-small" tabIndex={-1} disabled={blocked} title="Blanks count as 0" onClick={() => save({ status: "done" })}>
                         Hand in
                       </Button>
                     ) : null}

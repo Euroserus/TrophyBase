@@ -1,38 +1,94 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { renderSVG } from "uqr";
+import { Icon, type IconName } from "./icons.tsx";
 import { parseNumber } from "./lib/format.ts";
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "plain" | "quiet" | "danger"; big?: boolean };
+export { Icon, type IconName };
 
-export function Button({ kind = "plain", big, className = "", type = "button", ...rest }: ButtonProps) {
-  return <button type={type} className={`btn btn-${kind} ${big ? "btn-big" : ""} ${className}`} {...rest} />;
-}
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "main" | "plain" | "quiet" | "danger"; big?: boolean; icon?: IconName };
 
-const ICONS = {
-  close: "M4 4l8 8M12 4l-8 8",
-  up: "M8 13V3M4 7l4-4 4 4",
-  down: "M8 3v10M4 9l4 4 4-4",
-  left: "M10 3L5 8l5 5",
-  right: "M6 3l5 5-5 5",
-  more: "M3 8h.01M8 8h.01M13 8h.01",
-  minus: "M3 8h10",
-  plus: "M3 8h10M8 3v10",
-} as const;
-
-export function Icon({ name }: { name: keyof typeof ICONS }) {
+export function Button({ kind = "plain", big, icon, className = "", type = "button", children, ...rest }: ButtonProps) {
   return (
-    <svg className="icon" viewBox="0 0 16 16" aria-hidden>
-      <path d={ICONS[name]} />
-    </svg>
+    <button type={type} className={`btn btn-${kind} ${big ? "btn-big" : ""} ${className}`} {...rest}>
+      {icon ? <Icon name={icon} /> : null}
+      {children}
+    </button>
   );
 }
 
 /** A button that is only a picture, so it always needs words for a screen reader. */
-export function IconButton({ icon, label, small, className = "", ...rest }: { icon: keyof typeof ICONS; label: string; small?: boolean } & Omit<ButtonProps, "children" | "big">) {
+export function IconButton({ icon, label, small, className = "", ...rest }: { icon: IconName; label: string; small?: boolean } & Omit<ButtonProps, "children" | "big" | "icon">) {
   return (
-    <Button kind="quiet" aria-label={label} className={`btn-icon ${small ? "btn-small" : ""} ${className}`} {...rest}>
+    <Button kind="quiet" aria-label={label} title={label} className={`btn-icon ${small ? "btn-small" : ""} ${className}`} {...rest}>
       <Icon name={icon} />
     </Button>
+  );
+}
+
+/** Things people need now and then, behind one button. Shut again by choosing, clicking elsewhere or Escape. */
+export function Menu({ label = "More", icon = "more", className = "btn", current, children }: { label?: ReactNode; icon?: IconName; className?: string; current?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const close = () => ref.current && (ref.current.open = false);
+  useEffect(() => {
+    const away = (e: Event) => ref.current?.contains(e.target as Node) || close();
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, []);
+  return (
+    <details
+      ref={ref}
+      className="menu"
+      onClick={(e) => (e.target as Element).closest(".menu-list a, .menu-list button") && close()}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !ref.current?.open) return;
+        close();
+        ref.current.querySelector("summary")!.focus();
+      }}
+    >
+      <summary className={className} aria-current={current ? "page" : undefined}>
+        <Icon name={icon} />
+        <span>{label}</span>
+        <Icon name="open" />
+      </summary>
+      <div className="menu-list">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * A part of a page that says in one line how things are, and shows the rest when asked. `open` is for
+ * when it needs attention: it opens by itself, but a person who closes it is left in peace.
+ */
+export function Fold({ icon, title, status, tone, open = false, children }: { icon: IconName; title: string; status?: ReactNode; tone?: "good" | "warn" | "bad"; open?: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) setShown(true);
+  }, [open]);
+  return (
+    <details className={`panel fold ${tone ? `fold-${tone}` : ""}`} open={shown} onToggle={(e) => e.target === e.currentTarget && setShown(e.currentTarget.open)}>
+      <summary>
+        <Icon name={icon} />
+        <h2>{title}</h2>
+        {status ? <span className="fold-status">{status}</span> : null}
+        <Icon name="open" />
+      </summary>
+      <div className="fold-body stack">{children}</div>
+    </details>
+  );
+}
+
+/** Settings most people leave alone. Opens by itself when one of them is in use. */
+export function MoreOptions({ label = "More options", used = false, children }: { label?: string; used?: boolean; children: ReactNode }) {
+  const [start] = useState(used);
+  return (
+    <details className="more-options" open={start}>
+      <summary>
+        <Icon name="sliders" />
+        {label}
+        <Icon name="open" />
+      </summary>
+      <div className="stack">{children}</div>
+    </details>
   );
 }
 
@@ -177,6 +233,7 @@ export function Confirm({ title, children, action, danger, busy, error, onConfir
 export function Notice({ kind = "info", children, action }: { kind?: "info" | "good" | "warn" | "bad"; children: ReactNode; action?: ReactNode }) {
   return (
     <div className={`notice notice-${kind}`} role={kind === "bad" ? "alert" : undefined}>
+      <Icon name={kind} />
       <div>{children}</div>
       {action}
     </div>
@@ -185,9 +242,10 @@ export function Notice({ kind = "info", children, action }: { kind?: "info" | "g
 
 export const Problem = ({ children }: { children: ReactNode }) => (children ? <Notice kind="bad">{children}</Notice> : null);
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+export function Empty({ title, icon, children }: { title: string; icon?: IconName; children?: ReactNode }) {
   return (
     <div className="empty">
+      {icon ? <Icon name={icon} /> : null}
       <strong>{title}</strong>
       {children ? <div>{children}</div> : null}
     </div>
@@ -210,11 +268,11 @@ export function Qr({ text, size = 200 }: { text: string; size?: number }) {
   return <div className="qr" style={{ width: size, height: size }} role="img" aria-label="QR code" dangerouslySetInnerHTML={{ __html: renderSVG(text, { border: 2 }) }} />;
 }
 
-export function PickFile({ label, accept, onFile, kind, disabled }: { label: string; accept: string; onFile: (f: File) => void; kind?: ButtonProps["kind"]; disabled?: boolean }) {
+export function PickFile({ label, accept, onFile, kind, disabled, icon = "file" }: { icon?: IconName; label: string; accept: string; onFile: (f: File) => void; kind?: ButtonProps["kind"]; disabled?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Button kind={kind} disabled={disabled} onClick={() => ref.current?.click()}>
+      <Button kind={kind} icon={icon} disabled={disabled} onClick={() => ref.current?.click()}>
         {label}
       </Button>
       <input

@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { plural } from "../lib/format.ts";
 import { useAccess, useClient, useComp, useTask } from "../lib/hooks.ts";
 import { hub, serverInfo } from "../lib/api.ts";
-import { Button, Check, Dialog, Empty, Field, Input, Notice, PageHead, Problem, Qr, Select } from "../ui.tsx";
+import { ROLE_ICONS, SectionMark, toned } from "../icons.tsx";
+import { Button, Check, Dialog, Empty, Field, Icon, Input, Menu, Notice, PageHead, Problem, Qr, Select } from "../ui.tsx";
 import { badgeLink } from "./join.tsx";
 
 const assignment = (state: CompState, m: Member): string => {
@@ -86,7 +87,10 @@ export function PeoplePage() {
               {assignment(state, m)}
             </span>
           </span>
-          <span className="tag">{m.site ? "Website" : ROLE_LABELS[m.role].name}</span>
+          <span className="tag">
+            <Icon name={m.site ? "publish" : ROLE_ICONS[m.role]} />
+            {m.site ? "Website" : ROLE_LABELS[m.role].name}
+          </span>
         </button>
       </li>
     );
@@ -106,11 +110,19 @@ export function PeoplePage() {
             </>
           ) : (
             <>
-              <Button onClick={() => setChosen(new Set(people.filter((m) => m.role === "judge" && mayBadge(m)).map((m) => m.id)))}>QR badges</Button>
-              <Button onClick={() => setSeveral(true)}>Add several</Button>
-              <Button kind="main" onClick={() => setEditing("new")}>
+              <Button kind="main" icon="addPerson" onClick={() => setEditing("new")}>
                 {access.at("admin") ? "Add a person" : "Add a judge"}
               </Button>
+              <Menu>
+                <Button icon="people" onClick={() => setSeveral(true)}>
+                  Add several
+                </Button>
+                {people.length > 1 ? (
+                  <Button icon="badge" onClick={() => setChosen(new Set(people.filter((m) => m.role === "judge" && mayBadge(m)).map((m) => m.id)))}>
+                    Make QR badges
+                  </Button>
+                ) : null}
+              </Menu>
             </>
           )
         }
@@ -118,7 +130,7 @@ export function PeoplePage() {
       {chosen ? <Notice>Choose who needs a badge. Scanning it signs them in without a password. A new badge replaces that person's old one.</Notice> : null}
       <Problem>{task.error}</Problem>
       <ul className="list list-wide">{people.map(row)}</ul>
-      {people.length < 2 ? <Empty title="Only you so far">Add judges so they can sign in on their own phones.</Empty> : null}
+      {people.length < 2 ? <Empty icon="phone" title="Only you so far">You can do all the scoring yourself. Add judges if they should mark on their own phones.</Empty> : null}
       {former.length ? (
         <details>
           <summary>{plural(former.length, "former member")}</summary>
@@ -172,7 +184,7 @@ function PersonDialog({ person, onClose, onBadge }: { person: WithId<Member> | n
               {person.active ? "Remove access" : "Give access again"}
             </Button>
           ) : null}
-          {person?.active && !elsewhere ? <Button onClick={() => onBadge(person)}>New QR badge</Button> : null}
+          {person?.active && !elsewhere ? <Button icon="badge" onClick={() => onBadge(person)}>New QR badge</Button> : null}
           <Button kind="main" disabled={task.busy || !form.name.trim() || !form.username || (!!password && password.length < MIN_PASSWORD)} onClick={() => void save()}>
             Save
           </Button>
@@ -226,8 +238,10 @@ function Assign({ label = "May mark", value, onChange }: { label?: string; value
             if (!items.length) return null;
             const whole = !!s && has.has(`s:${s.id}`);
             return (
-              <details key={s?.id ?? "none"} open={whole || items.some((a) => has.has(a.id))}>
-                <summary>{s?.name ?? "Other activities"}</summary>
+              <details key={s?.id ?? "none"} open={whole || items.some((a) => has.has(a.id))} {...toned(s)}>
+                <summary>
+                  <SectionMark section={s} small /> {s?.name ?? "Other activities"}
+                </summary>
                 <div className="checks">
                   {s && mayGive(`s:${s.id}`) ? <Check label={<strong>All of {s.name}</strong>} checked={whole} onChange={(on) => toggle(`s:${s.id}`, on)} /> : null}
                   {!whole ? items.map((a) => <Check key={a.id} label={`${a.number}. ${a.name}`} checked={has.has(a.id)} onChange={(on) => toggle(a.id, on)} />) : null}
@@ -308,7 +322,7 @@ function BadgesDialog({ badges, addresses, onClose }: { badges: Badge[]; address
         wide
         onClose={onClose}
         actions={
-          <Button kind="main" onClick={() => window.print()}>
+          <Button kind="main" icon="print" onClick={() => window.print()}>
             Print
           </Button>
         }

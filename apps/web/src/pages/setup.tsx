@@ -1,8 +1,13 @@
 import {
   activityMax,
   CONFIG_ENTITIES,
+  freeColour,
   parseOutline,
   randomId,
+  SECTION_COLOURS,
+  SECTION_ICONS,
+  sectionColour,
+  sectionIcon,
   type Activity,
   type CompSettings,
   type Division,
@@ -16,20 +21,20 @@ import {
   type TrophySource,
   type WithId,
 } from "@trophybase/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { ago, describeScoring, download, num, plural } from "../lib/format.ts";
 import { useClient, useComp, useTask } from "../lib/hooks.ts";
-import { Button, Check, Confirm, Dialog, Empty, Field, IconButton, Input, Notice, NumberInput, PageHead, Problem, Section, Select, TeamNumber, Textarea } from "../ui.tsx";
+import { kindIcon, SectionMark, toned, TrophyMark } from "../icons.tsx";
+import { Button, Check, Confirm, Dialog, Empty, Field, Fold, Icon, IconButton, Input, MoreOptions, Notice, NumberInput, PageHead, Problem, Section, Select, TeamNumber, Textarea, type IconName } from "../ui.tsx";
 import { ActivityEditor } from "./activity-editor.tsx";
-import { sourceName } from "./results.tsx";
+import { sourceName, sourceSection } from "./results.tsx";
 
 const TABS = [
-  ["", "Details"],
-  ["/teams", "Teams"],
-  ["/activities", "Activities"],
-  ["/trophies", "Trophies"],
-  ["/template", "Share as template"],
+  ["", "Details", "details"],
+  ["/teams", "Teams", "teams"],
+  ["/activities", "Activities", "activities"],
+  ["/trophies", "Trophies", "trophy"],
 ] as const;
 
 export function SetupPage() {
@@ -38,12 +43,14 @@ export function SetupPage() {
   return (
     <main className="page">
       <nav className="tabs" aria-label="Set up">
-        {TABS.map(([to, label]) => (
+        {TABS.map(([to, label, icon]) => (
           <Link key={to} href={`/setup${to}`} className="tab" aria-selected={to ? section.startsWith(to) : !section}>
+            <Icon name={icon} />
             {label}
           </Link>
         ))}
       </nav>
+      {section === "" ? <Steps /> : null}
       <Switch>
         <Route path="/setup" component={Details} />
         <Route path="/setup/teams" component={Teams} />
@@ -58,6 +65,35 @@ export function SetupPage() {
 
 /** Drop the id that screens add, before storing. */
 const strip = <T extends { id: Id }>({ id: _, ...rest }: T) => rest;
+
+/** What a new competition still needs, in order. Gone once the marks come in. */
+function Steps() {
+  const state = useComp();
+  if (state.scores.size || state.sheets.size || state.matches.size) return null;
+  const judges = state.members.filter((m) => m.active).length - 1;
+  const steps: { to: string; icon: IconName; title: string; text: string; done: boolean; optional?: boolean }[] = [
+    { to: "/setup/activities", icon: "activities", title: "Activities", text: state.activities.length ? `${state.activities.length} ready to mark` : "What do teams earn marks for?", done: state.activities.length > 0 },
+    { to: "/setup/teams", icon: "teams", title: "Teams", text: state.teams.length ? `${state.teams.length} entered` : "Who takes part?", done: state.teams.length > 0 },
+    { to: "/score", icon: "score", title: "Start scoring", text: "Type in marks right here", done: false },
+    { to: "/people", icon: "phone", title: "Judges on phones", text: judges > 0 ? plural(judges, "person", "people") + " added" : "Optional. Paper works too", done: judges > 0, optional: true },
+  ];
+  const next = steps.find((s) => !s.done && !s.optional);
+  return (
+    <ol className="steps" aria-label="Getting started">
+      {steps.map((s) => (
+        <li key={s.to} className={s.done ? "is-done" : s === next ? "is-next" : ""}>
+          <Link href={s.to}>
+            <Icon name={s.done ? "good" : s.icon} />
+            <span>
+              <strong>{s.title}</strong>
+              <span>{s.text}</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function Details() {
   const { settings } = useComp();
@@ -82,9 +118,6 @@ function Details() {
             <Field label="Name">
               <Input required {...text("name")} />
             </Field>
-            <Field label="Theme">
-              <Input placeholder="Heroes of Mythology" {...text("theme")} />
-            </Field>
             <Field label="Venue">
               <Input {...text("venue")} />
             </Field>
@@ -96,15 +129,23 @@ function Details() {
             <Field label="Last day">
               <Input type="date" value={form.endDate ?? ""} onChange={(e) => set({ endDate: e.target.value })} />
             </Field>
-            <Field label="Colour">
-              <Input type="color" value={form.accent ?? "#622599"} onChange={(e) => set({ accent: e.target.value })} />
-            </Field>
           </div>
-          <Field label="Footnote on printed sheets and results">
-            <Input {...text("footnote")} />
-          </Field>
+          <MoreOptions label="Theme, colour and footnote" used={!!(form.theme || form.footnote || form.accent)}>
+            <div className="cols">
+              <Field label="Theme">
+                <Input placeholder="Heroes of Mythology" {...text("theme")} />
+              </Field>
+              <Field label="Colour">
+                <Input type="color" value={form.accent ?? "#cc99ff"} onChange={(e) => set({ accent: e.target.value })} />
+              </Field>
+            </div>
+            <Field label="Footnote on printed sheets and results">
+              <Input {...text("footnote")} />
+            </Field>
+          </MoreOptions>
         </Section>
-        <Section title="Rules">
+        <Section title="Rules" hint={`Ties: ${form.ties === "standard" ? "1st, 1st, 3rd" : "1st, 1st, 2nd"}. ${form.decimals ? plural(form.decimals, "decimal") : "Whole points"}.`}>
+          <MoreOptions label="Ties, decimals and who sees what" used={form.ties !== "standard" || form.judgesSeeResults}>
           <div className="cols">
             <Field label="After a tie for 1st, the next team is" hint={form.ties === "standard" ? "1st, 1st, 3rd" : "1st, 1st, 2nd"}>
               <Select value={form.ties} onChange={(e) => set({ ties: e.target.value as CompSettings["ties"] })}>
@@ -121,25 +162,31 @@ function Details() {
             </Field>
           </div>
           <Check label="Judges can see all marks and standings" hint="Otherwise judges and department heads only see their own activities." checked={form.judgesSeeResults} onChange={(judgesSeeResults) => set({ judgesSeeResults })} />
+          </MoreOptions>
           <Check label="Freeze marks" hint="Judges, department heads and scorers can no longer change anything. Admins still can." checked={form.frozen} onChange={(frozen) => set({ frozen })} />
           <Problem>{task.error}</Problem>
         </Section>
         <div className="section-foot">
-          <Button kind="main" type="submit" disabled={!changed || task.busy}>
+          <Button kind="main" icon={changed ? "save" : "check"} type="submit" disabled={!changed || task.busy}>
             {changed ? "Save" : "Saved"}
           </Button>
         </div>
       </form>
       <div className="sections">
-        <Names
-          title="Divisions"
-          entity="division"
-          items={state.divisions}
-          hint="For example Senior and Junior. Leave empty if every team competes together."
-          extra="eligibility"
-          extraLabel="Who may enter"
-        />
-        <Names title="Sections" entity="section" items={state.sections} hint="Groups of activities, such as Construction or STAs. Trophies can use a whole section." />
+        <Names title="Sections" entity="section" items={state.sections} hint="Groups of activities, such as Bases or STAs. Click a sign to change its colour and icon: they are shown wherever that section is." />
+      </div>
+      <div className="folds">
+        <Fold icon="divisions" title="Divisions" status={state.divisions.length ? state.divisions.map((d) => d.name).join(", ") : "Not used. Every team competes together"}>
+          <Names entity="division" items={state.divisions} extra="eligibility" extraLabel="Who may enter" title="" hint="For teams that compete apart, such as Senior and Junior." />
+        </Fold>
+        <Link className="panel fold-link" href="/setup/template">
+          <Icon name="template" />
+          <span>
+            <strong>Share as a template</strong>
+            <span>Use these activities and trophies again next year</span>
+          </span>
+          <Icon name="right" />
+        </Link>
       </div>
     </>
   );
@@ -148,20 +195,41 @@ function Details() {
 function Names({ title, hint, entity, items, extra, extraLabel }: { title: string; hint: string; entity: "division" | "section"; items: WithId<Division | SectionData>[]; extra?: "eligibility"; extraLabel?: string }) {
   const client = useClient();
   const [name, setName] = useState("");
+  const [styling, setStyling] = useState<Id | null>(null);
+  const isSection = entity === "section";
+  // Until somebody chooses a colour it follows from the order, so moving or adding must not change it.
+  const settled = (item: WithId<Division | SectionData>) => (isSection ? { ...strip(item), colour: sectionColour(item as SectionData) } : strip(item));
   const save = (id: Id, item: Division | SectionData) => void client.put(entity, id, item).catch(() => {});
   const swap = (i: number, j: number) => {
     const [a, b] = [items[i]!, items[j]!];
     void client
       .putAll([
-        { entity, key: a.id, data: { ...strip(a), order: j + 1 } },
-        { entity, key: b.id, data: { ...strip(b), order: i + 1 } },
+        { entity, key: a.id, data: { ...settled(a), order: j + 1 } },
+        { entity, key: b.id, data: { ...settled(b), order: i + 1 } },
       ])
       .catch(() => {});
   };
-  return (
-    <Section title={title} hint={hint}>
+  const wrap = (children: ReactNode) =>
+    title ? (
+      <Section title={title} hint={hint}>
+        {children}
+      </Section>
+    ) : (
+      <>
+        <p className="soft">{hint}</p>
+        {children}
+      </>
+    );
+  return wrap(
+    <>
       {items.map((item, i) => (
-        <div key={item.id} className="row row-tight">
+        <div key={item.id} className="stack-s">
+        <div className="row row-tight">
+          {isSection ? (
+            <button type="button" className="mark-button" aria-expanded={styling === item.id} aria-label={`Colour and icon of ${item.name}`} onClick={() => setStyling(styling === item.id ? null : item.id)}>
+              <SectionMark section={item as SectionData} />
+            </button>
+          ) : null}
           <div className="grow">
             <Input aria-label="Name" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && void client.update(entity, item.id, { name: e.target.value.trim() }, strip(item)).catch(() => {})} />
           </div>
@@ -173,10 +241,10 @@ function Names({ title, hint, entity, items, extra, extraLabel }: { title: strin
           <span className="btn-group">
             <IconButton icon="up" label={`Move ${item.name} up`} disabled={i === 0} onClick={() => swap(i, i - 1)} />
             <IconButton icon="down" label={`Move ${item.name} down`} disabled={i === items.length - 1} onClick={() => swap(i, i + 1)} />
-            <Button kind="quiet" onClick={() => void client.put(entity, item.id, null).catch(() => {})}>
-              Remove
-            </Button>
+            <IconButton icon="remove" label={`Remove ${item.name}`} onClick={() => void client.put(entity, item.id, null).catch(() => {})} />
           </span>
+        </div>
+        {styling === item.id ? <Look section={item as SectionData} onChange={(look) => save(item.id, { ...settled(item), ...look })} /> : null}
         </div>
       ))}
       <form
@@ -184,18 +252,39 @@ function Names({ title, hint, entity, items, extra, extraLabel }: { title: strin
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          save(randomId(), { name: name.trim(), order: items.length + 1 });
+          save(randomId(), { name: name.trim(), order: Math.max(0, ...items.map((x) => x.order)) + 1, ...(isSection ? { colour: freeColour(items as SectionData[]) } : {}) });
           setName("");
         }}
       >
         <div className="grow">
           <Input aria-label={`New ${entity}`} placeholder={`New ${entity}`} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
-        <Button type="submit" disabled={!name.trim()}>
+        <Button icon="plus" type="submit" disabled={!name.trim()}>
           Add
         </Button>
       </form>
-    </Section>
+    </>,
+  );
+}
+
+function Look({ section, onChange }: { section: SectionData; onChange: (look: Pick<SectionData, "colour" | "icon">) => void }) {
+  return (
+    <div className="panel stack-s">
+      <div className="swatches" role="group" aria-label={`Colour of ${section.name}`}>
+        {SECTION_COLOURS.map((c) => (
+          <button key={c} type="button" className="swatch swatch-colour" data-tone={c} aria-label={c} title={c} aria-pressed={sectionColour(section) === c} onClick={() => onChange({ colour: c })}>
+            {sectionColour(section) === c ? <Icon name="check" /> : null}
+          </button>
+        ))}
+      </div>
+      <div className="swatches" role="group" aria-label={`Icon of ${section.name}`} {...toned(section)}>
+        {SECTION_ICONS.map((i) => (
+          <button key={i} type="button" className="swatch" aria-label={i} title={i} aria-pressed={sectionIcon(section) === i} onClick={() => onChange({ icon: i })}>
+            <Icon name={i} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -213,8 +302,8 @@ function Teams() {
         title={plural(state.teams.length, "team")}
         actions={
           <>
-            <Button onClick={() => setPasting(true)}>Paste from a spreadsheet</Button>
-            <Button kind="main" onClick={() => setEditing({ id: randomId(), number: next, name: "", status: "active", divisionId: state.divisions[0]?.id ?? null })}>
+            <Button icon="paste" onClick={() => setPasting(true)}>Paste from a spreadsheet</Button>
+            <Button kind="main" icon="plus" onClick={() => setEditing({ id: randomId(), number: next, name: "", status: "active", divisionId: state.divisions[0]?.id ?? null })}>
               Add a team
             </Button>
           </>
@@ -237,7 +326,7 @@ function Teams() {
           ))}
         </ul>
       ) : (
-        <Empty title="No teams yet">Add them one by one, or paste the entry list.</Empty>
+        <Empty icon="teams" title="No teams yet">Add them one by one, or paste the entry list.</Empty>
       )}
       {editing ? <TeamDialog team={editing} isNew={!state.teams.some((t) => t.id === editing.id)} onClose={() => setEditing(null)} /> : null}
       {pasting ? <PasteTeams onClose={() => setPasting(false)} onAdd={(teams) => client.putAll(teams.map((t) => ({ entity: "team", key: randomId(), data: t })))} /> : null}
@@ -285,9 +374,6 @@ function TeamDialog({ team, isNew, onClose }: { team: WithId<Team>; isNew: boole
         <Field label="Team name">
           <Input {...text("name")} />
         </Field>
-        <Field label="Group or troop" hint="Teams from one group are kept apart in pools.">
-          <Input {...text("group")} />
-        </Field>
         {state.divisions.length ? (
           <Field label="Division">
             <Select value={form.divisionId ?? ""} onChange={(e) => set({ divisionId: e.target.value || null })}>
@@ -300,6 +386,12 @@ function TeamDialog({ team, isNew, onClose }: { team: WithId<Team>; isNew: boole
             </Select>
           </Field>
         ) : null}
+      </div>
+      <MoreOptions label="Group, campsite, pool or withdrawn" used={!!(team.group || team.site || team.pool || team.status === "withdrawn")}>
+      <div className="cols">
+        <Field label="Group or troop" hint="Teams from one group are kept apart in pools.">
+          <Input {...text("group")} />
+        </Field>
         <Field label="Campsite">
           <Input {...text("site")} />
         </Field>
@@ -308,6 +400,7 @@ function TeamDialog({ team, isNew, onClose }: { team: WithId<Team>; isNew: boole
         </Field>
       </div>
       <Check label="Withdrawn" hint="Keeps their marks but leaves them out of the standings." checked={form.status === "withdrawn"} onChange={(w) => set({ status: w ? "withdrawn" : "active" })} />
+      </MoreOptions>
       <Problem>{task.error}</Problem>
     </Dialog>
   );
@@ -399,8 +492,8 @@ function Activities() {
         title={plural(state.activities.length, "activity", "activities")}
         actions={
           <>
-            <Button onClick={() => setPasting(true)}>Paste mark sheets</Button>
-            <Button kind="main" onClick={() => void add().catch(() => {})}>
+            <Button icon="paste" onClick={() => setPasting(true)}>Paste mark sheets</Button>
+            <Button kind="main" icon="plus" onClick={() => void add().catch(() => {})}>
               Add an activity
             </Button>
           </>
@@ -408,16 +501,19 @@ function Activities() {
       >
         {num(total)} points in all
       </PageHead>
-      {!state.activities.length ? <Empty title="Nothing to mark yet">Add an activity, or paste mark sheets as text.</Empty> : null}
+      {!state.activities.length ? <Empty icon="activities" title="Nothing to mark yet">Add an activity, or paste mark sheets as text.</Empty> : null}
       {groups.map(({ s, items }) => {
         const open = items.filter((a) => a.status !== "draft");
         const locked = open.length > 0 && open.every((a) => a.status === "locked");
         return (
-          <section key={s?.id ?? "none"} className="stack-s">
+          <section key={s?.id ?? "none"} className="stack-s" {...toned(s)}>
             <div className="row between">
-              <h2>{s?.name ?? "No section"}</h2>
+              <div className="with-mark">
+                <SectionMark section={s} />
+                <h2>{s?.name ?? "No section"}</h2>
+              </div>
               {open.length ? (
-                <Button kind="quiet" className="btn-small" onClick={() => setStatus(open, locked ? "open" : "locked")}>
+                <Button kind="quiet" icon={locked ? "unlock" : "lock"} className="btn-small" onClick={() => setStatus(open, locked ? "open" : "locked")}>
                   {locked ? "Unlock all" : "Lock all"}
                 </Button>
               ) : null}
@@ -429,9 +525,11 @@ function Activities() {
                     <span className="ref">{a.number}.</span>{" "}
                     <span className="item-main">
                       <strong>{a.name}</strong>
-                      <span>{describeScoring(a)}</span>
+                      <span>
+                        <Icon name={kindIcon(a)} /> {describeScoring(a)}
+                      </span>
                     </span>
-                    {a.status !== "open" ? <span className={`tag ${a.status === "draft" ? "tag-warn" : ""}`}>{a.status === "draft" ? "Hidden" : "Locked"}</span> : null}
+                    {a.status === "draft" ? <span className="tag tag-warn">Hidden</span> : a.status === "locked" ? <span className="tag"><Icon name="lock" /> Locked</span> : null}
                     <span className="num ref">{num(a.worth ?? activityMax(a, state.matches.get(a.id)))}</span>
                   </Link>
                 </li>
@@ -525,7 +623,7 @@ function Trophies() {
       <PageHead
         title={plural(state.trophies.length, "trophy", "trophies")}
         actions={
-          <Button kind="main" onClick={() => setEditing({ id: randomId(), name: "", order: state.trophies.length + 1, mode: "sum", sources: [{ type: "all" }], penalties: true, places: 3 })}>
+          <Button kind="main" icon="plus" onClick={() => setEditing({ id: randomId(), name: "", order: state.trophies.length + 1, mode: "sum", sources: [{ type: "all" }], penalties: true, places: 3 })}>
             Add a trophy
           </Button>
         }
@@ -534,6 +632,7 @@ function Trophies() {
         {state.trophies.map((t, i) => (
           <li key={t.id} className="row">
             <button type="button" className="item grow" onClick={() => setEditing(t)}>
+              <TrophyMark state={state} trophy={t} />
               <span className="item-main">
                 <strong>{t.name}</strong>
                 <span>
@@ -631,22 +730,15 @@ function TrophyDialog({ trophy, isNew, onClose }: { trophy: WithId<Trophy>; isNe
             </Select>
           </Field>
         ) : null}
-        <Field label="Places announced">
-          <NumberInput value={form.places} onChange={(v) => v && v >= 1 && set({ places: Math.floor(v) })} />
-        </Field>
       </div>
 
       <h3>What counts</h3>
-      <Field label="How it adds up" hint={form.mode === "sum" ? "Points from each activity are added together." : "Each part counts for a fixed percentage, however many points it has."}>
-        <Select value={form.mode} onChange={(e) => set({ mode: e.target.value as Trophy["mode"] })}>
-          <option value="sum">Add up the points</option>
-          <option value="weighted">Weighted percentages</option>
-        </Select>
-      </Field>
       <div className="picks">
         {form.sources.map((s, i) => (
           <div key={keyOf(s)} className="row">
-            <span className="grow">{sourceName(state, s)}</span>
+            <span className="grow with-mark">
+              <SectionMark section={sourceSection(state, s)} small /> {sourceName(state, s)}
+            </span>
             {form.mode === "weighted" ? (
               <span className="row">
                 <NumberInput aria-label={`Weight of ${sourceName(state, s)}`} value={s.weight ?? null} empty={0} style={{ width: "5.5rem" }} onChange={(v) => set({ sources: form.sources.map((x, j) => (j === i ? { ...x, weight: v ?? 0 } : x)) })} />%
@@ -664,6 +756,18 @@ function TrophyDialog({ trophy, isNew, onClose }: { trophy: WithId<Trophy>; isNe
       </div>
       {form.mode === "weighted" && weights !== 100 ? <Notice kind="warn">The parts add up to {num(weights)}%, not 100%.</Notice> : null}
 
+      <MoreOptions label="Percentages, places, ties and penalties" used={form.mode === "weighted" || !!form.tieBreakers?.length || form.places !== 3}>
+      <div className="cols">
+        <Field label="How it adds up" hint={form.mode === "sum" ? "Points from each activity are added together." : "Each part counts for a fixed percentage, however many points it has."}>
+          <Select value={form.mode} onChange={(e) => set({ mode: e.target.value as Trophy["mode"] })}>
+            <option value="sum">Add up the points</option>
+            <option value="weighted">Weighted percentages</option>
+          </Select>
+        </Field>
+        <Field label="Places announced">
+          <NumberInput value={form.places} onChange={(v) => v && v >= 1 && set({ places: Math.floor(v) })} />
+        </Field>
+      </div>
       <h3>Ties</h3>
       <p className="soft">When totals are equal, these are compared in order. If they are equal too, the place is shared.</p>
       <div className="picks">
@@ -684,6 +788,7 @@ function TrophyDialog({ trophy, isNew, onClose }: { trophy: WithId<Trophy>; isNe
       </div>
       <Check label="Take off competition penalties" checked={form.penalties} onChange={(penalties) => set({ penalties })} />
       <Check label="This is an overall trophy" hint="Announced last at the prize-giving." checked={!!form.overall} onChange={(overall) => set({ overall })} />
+      </MoreOptions>
       <Problem>{task.error}</Problem>
     </Dialog>
   );
@@ -716,6 +821,10 @@ function ShareTemplate() {
     };
   };
   return (
+    <>
+    <Link className="crumb" href="/setup">
+      ← Details
+    </Link>
     <div className="sections">
       <Section title="Share as a template" hint="A template holds the activities, criteria, divisions and trophies. Teams, people and marks are never included.">
         <div className="cols">
@@ -730,10 +839,10 @@ function ShareTemplate() {
           <Input value={summary} placeholder="Weekend patrol camp for 20 teams, 48 bases" onChange={(e) => setSummary(e.target.value)} />
         </Field>
         <div className="row">
-          <Button disabled={!name.trim()} onClick={() => download(`${name.trim()}.template.json`, JSON.stringify(make(), null, 1))}>
+          <Button icon="download" disabled={!name.trim()} onClick={() => download(`${name.trim()}.template.json`, JSON.stringify(make(), null, 1))}>
             Save as a file
           </Button>
-          <Button kind="main" disabled={!name.trim() || task.busy} onClick={() => void task.run(() => client.call("templates", make())).then((ok) => void (ok && load()))}>
+          <Button kind="main" icon="publish" disabled={!name.trim() || task.busy} onClick={() => void task.run(() => client.call("templates", make())).then((ok) => void (ok && load()))}>
             Publish for everyone
           </Button>
         </div>
@@ -759,5 +868,6 @@ function ShareTemplate() {
         ) : null}
       </Section>
     </div>
+    </>
   );
 }

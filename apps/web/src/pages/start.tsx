@@ -8,7 +8,7 @@ import { ago, plural } from "../lib/format.ts";
 import { useTask } from "../lib/hooks.ts";
 import { atScoringPc } from "../lib/place.ts";
 import { Support } from "../lib/support.tsx";
-import { Button, Confirm, Empty, Input, Notice, PickFile, Problem } from "../ui.tsx";
+import { Button, Confirm, Empty, Icon, IconButton, Input, MoreOptions, Notice, PickFile, Problem } from "../ui.tsx";
 import "./account.css";
 import { PcOverview } from "./pc.tsx";
 
@@ -50,11 +50,17 @@ export function StartPage() {
             {others.map((c) => (
               <li key={c.code}>
                 <Link className="item" href={`/join/${c.code}`}>
+                  <span className="mark">
+                    <Icon name="trophy" />
+                  </span>
                   <span className="item-main">
                     <strong>{c.name}</strong>
                     <span>{c.code}</span>
                   </span>
-                  <span className="btn btn-small">Sign in</span>
+                  <span className="btn btn-small">
+                    <Icon name="signIn" />
+                    Sign in
+                  </span>
                 </Link>
               </li>
             ))}
@@ -80,6 +86,7 @@ export function StartPage() {
         </div>
         <Button kind="main" big type="submit" disabled={code.length < 3}>
           Join
+          <Icon name="right" />
         </Button>
       </form>
     </section>
@@ -88,12 +95,19 @@ export function StartPage() {
     <section className="panel stack">
       <h2>Run a competition</h2>
       <p className="soft">Start from Kon-Tiki, Beaver Rose, Gordon Shield or an old Access file, then change anything you like.</p>
-      <div className="row">
+      <div>
         <Link className="btn btn-main" href="/new">
+          <Icon name="plus" />
           New competition
         </Link>
-        {server?.local ? <LocalTools onDone={() => location.reload()} /> : null}
       </div>
+      {server?.local ? (
+        <MoreOptions label="Bring one from the website or a backup">
+          <div className="row">
+            <LocalTools onDone={() => location.reload()} />
+          </div>
+        </MoreOptions>
+      ) : null}
     </section>
   ) : null;
 
@@ -126,7 +140,7 @@ export function StartPage() {
             {create}
           </>
         )}
-        {sessions && !sessions.length && !server ? <Empty title="No connection">Connect to the internet or the venue Wi-Fi to sign in for the first time.</Empty> : null}
+        {sessions && !sessions.length && !server ? <Empty icon="offline" title="No connection">Connect to the internet or the venue Wi-Fi to sign in for the first time.</Empty> : null}
         <p className="small soft">
           <Support />
         </p>
@@ -141,6 +155,7 @@ function AccountChip() {
   if (phase !== "ready") return null;
   return (
     <Link className="ac-chip" href="/account">
+      <Icon name="user" />
       <span>{account ? account.name : "Sign in"}</span>
       {account?.status === "pending" ? <i>waiting</i> : null}
     </Link>
@@ -183,6 +198,9 @@ function SessionRow({ session: s, onGone }: { session: SavedSession; onGone: () 
   return (
     <li className="row">
       <Link className="item grow" href={`/c/${encodeURIComponent(s.sid)}/`}>
+        <span className="mark">
+          <Icon name="trophy" />
+        </span>
         <span className="item-main">
           <strong>{s.name}</strong>
           <span>
@@ -190,9 +208,7 @@ function SessionRow({ session: s, onGone }: { session: SavedSession; onGone: () 
           </span>
         </span>
       </Link>
-      <Button kind="quiet" onClick={async () => setAsking(await unsentCount(s.sid))}>
-        Remove
-      </Button>
+      <IconButton icon="remove" label={`Remove ${s.name} from this device`} onClick={async () => setAsking(await unsentCount(s.sid))} />
       {asking !== null ? (
         <Confirm
           title={`Remove ${s.name}?`}
@@ -224,7 +240,7 @@ function LocalTools({ onDone }: { onDone: () => void }) {
   const field = (k: keyof typeof form) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value }) });
   return (
     <>
-      <Button onClick={() => setLinking(true)}>Bring one down from the cloud</Button>
+      <Button icon="cloud" onClick={() => setLinking(true)}>Bring one down from the cloud</Button>
       <PickFile
         label="Restore a backup file"
         accept=".json"
