@@ -77,6 +77,9 @@ try {
   console.log("  ✔ the start page tells how the scoring PC is doing");
   await page.keyboard.press("Control+n");
   await page.waitForURL(/\/new$/);
+  // A window that has not drawn its page yet does not hear keys, and a script is that fast.
+  await page.getByRole("heading", { name: "New competition" }).waitFor();
+  await page.waitForTimeout(300);
   await page.keyboard.press("Control+Shift+H");
   await page.waitForURL(/\/app$/);
   console.log("  ✔ the shortcuts in the menu work");
